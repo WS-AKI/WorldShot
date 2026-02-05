@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WorldShot Icon & Splash Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #050508;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    h1 { font-size: 14px; color: #889bb5; margin-bottom: 24px; font-weight: normal; }
+    .row { display: flex; gap: 32px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+    .card { text-align: center; }
+    .card p { font-size: 12px; color: #889bb5; margin-top: 12px; }
+    /* アイコン用: 1024x1024 の枠（表示は 256px） */
+    .icon-box {
+      width: 256px;
+      height: 256px;
+      background: #050508;
+      border-radius: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 0 20px rgba(0, 243, 255, 0.3),
+        0 0 40px rgba(255, 0, 85, 0.15),
+        inset 0 0 60px rgba(0, 243, 255, 0.05);
+      border: 2px solid rgba(0, 243, 255, 0.4);
+    }
+    .icon-lens {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 4px solid #00f3ff;
+      box-shadow: 0 0 30px #00f3ff, inset 0 0 20px rgba(0, 243, 255, 0.2);
+      background: radial-gradient(circle at 30% 30%, rgba(255,0,85,0.2), transparent 60%);
+      position: relative;
+    }
+    .icon-lens::after {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #00f3ff;
+      box-shadow: 0 0 15px #00f3ff;
+    }
+    /* スプラッシュ用 */
+    .splash-box {
+      width: 270px;
+      height: 480px;
+      background: #050508;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px;
+      box-shadow:
+        0 0 40px rgba(0, 243, 255, 0.2),
+        0 0 80px rgba(255, 0, 85, 0.1);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+    }
+    .splash-icon {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      border: 3px solid #00f3ff;
+      box-shadow: 0 0 25px #00f3ff;
+      margin-bottom: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .splash-icon .dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #00f3ff;
+      box-shadow: 0 0 12px #00f3ff;
+    }
+    .splash-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.15em;
+      color: #00f3ff;
+      text-shadow: 0 0 20px #00f3ff, 0 0 40px rgba(0, 243, 255, 0.5);
+      margin-bottom: 8px;
+    }
+    .splash-tagline {
+      font-size: 11px;
+      color: #889bb5;
+      letter-spacing: 0.2em;
+    }
+    .hint {
+      max-width: 560px;
+      font-size: 12px;
+      color: #889bb5;
+      line-height: 1.6;
+      margin-top: 32px;
+      padding: 16px;
+      border: 1px solid #2a2a35;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>WorldShot — アイコン・スプラッシュ用プレビュー</h1>
+  <div class="row">
+    <div class="card">
+      <div class="icon-box">
+        <div class="icon-lens"></div>
+      </div>
+      <p>アイコン用（1024×1024 で同デザイン）</p>
+    </div>
+    <div class="card">
+      <div class="splash-box">
+        <div class="splash-icon"><div class="dot"></div></div>
+        <div class="splash-title">WorldShot</div>
+        <div class="splash-tagline">PHOTO BATTLE • SEEKER</div>
+      </div>
+      <p>スプラッシュ用（縦長で同デザイン）</p>
+    </div>
+  </div>
+  <div class="hint">
+    <strong>使い方:</strong> このHTMLをブラウザで開き、左のアイコン部分を 1024×1024 でスクリーンショット／書き出しして <code>assets/images/icon.png</code> に。右のスプラッシュを縦長で保存して <code>assets/images/splash-icon.png</code> に。Figma / Canva で同じ色（#050508, #00f3ff, #ff0055）で作り直してもOK。
+  </div>
+</body>
+</html>

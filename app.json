@@ -1,25 +1,38 @@
 {
   "expo": {
     "name": "WorldShot",
-    "slug": "WorldShot",
+    "slug": "worldshot",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/splash-icon.png",
     "scheme": "worldshot",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "description": "Solana Mobile dApp - Photo battle & judge. Connect Phantom, earn Seeker Coin (SKR). Optimized for Saga/Seeker dApp Store.",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "app.worldshot"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#050508",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "app.worldshot",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "worldshot", "host": "*", "pathPrefix": "/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "static",
@@ -30,12 +43,14 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/icon.png",
+          "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#050508",
+          "imageBackgroundColor": "#050508",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#050508",
+            "imageBackgroundColor": "#050508"
           }
         }
       ]
@@ -43,6 +58,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "aa041cf7-3e52-4255-8fdc-dfff69db6ce5"
+      }
     }
   }
 }

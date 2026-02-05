@@ -8,6 +8,21 @@ import { Platform } from 'react-native';
 const tintColorLight = '#0a7ea4';
 const tintColorDark = '#fff';
 
+// Seeker向けネオンカラー
+export const NeonColors = {
+  primary: '#00f3ff',
+  secondary: '#ff0055',
+  success: '#00ff9d',
+  gold: '#ffd700',
+  purple: '#bf00ff',
+  pink: '#ff00aa',
+  bg: '#050508',
+  cardBg: '#12121a',
+  border: '#2a2a35',
+  text: '#ffffff',
+  textDim: '#889bb5',
+};
+
 export const Colors = {
   light: {
     text: '#11181C',

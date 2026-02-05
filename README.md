@@ -25,6 +25,146 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Monolith Hackathon（提出用）
+
+### Pitch（1〜3 行）
+
+**WorldShot** は、写真で勝負するバトルに SOL または Seeker Coin (SKR) でエントリーし、ジャッジの投票で勝敗が決まる Solana Mobile dApp です。Devnet 専用で、審査員には Admin 画面から任意アドレスへ仮想 SKR を Airdrop できます。
+
+---
+
+### Devnet・仮想トークンについて
+
+- **ネットワーク:** 本アプリは **Devnet のみ**使用しています。本番メインネットの SOL / 実在トークンは使用しません。
+- **仮想 SKR:** アプリ内の「Seeker Coin (SKR)」は **Devnet 上の SPL トークン**です。`constants/tokens.ts` の `SKR_MINT_ADDRESS` を Devnet の Mint に設定してください。審査時は「仮想トークンでのデモ」としてご説明ください。
+
+---
+
+### 審査用デモ：3分でできる手順（Monolith Hackathon）
+
+審査員が **約3分** で「ウォレット接続 → バトル参加 → ジャッジ → プロフィール確認」まで一通り体験できる手順です。各ステップの **所要時間** と **確認ポイント** を明示しています。
+
+| # | 手順 | 目安時間 | 操作 | 確認できること |
+|---|------|----------|------|----------------|
+| 1 | **ウォレット接続** | 〜30秒 | **My Battle** タブで「CONNECT WALLET」をタップ → Phantom 等で **Devnet** を選択して接続 | 画面上部に「WELCOME BACK」と Devnet SOL / SKR 残高が表示される |
+| 2 | **バトル参加（支払い）** | 〜60秒 | 「READY TO BATTLE?」から **STREET** / **GALLERY** / **GRAND MUSEUM** のいずれかを選択 → 写真を撮影またはギャラリーから選択 → **「PAY X SOL」** または **「PAY Y SKR」** でエントリー | マッチング中表示のあと「バトル中」カード（You vs Rival・スコア）が表示される（または練習モードで送金なし体験） |
+| 3 | **ジャッジ（投票）** | 〜45秒 | **Judge** タブへ移動 → 一覧からいずれかのバトルの「VOTE」をタップ → 2枚の写真のうち良い方をタップ | 「NICE VOTE! (+1 SKR)」等のトーストとスタミナ消費。練習モードならウォレット未接続でも10試合まで体験可能 |
+| 4 | **プロフィール確認** | 〜20秒 | **Profile** タブで SKR 残高・ランク・戦績・言語設定を確認 | ランク・勝率・チーム欄が表示され、言語を8言語から切り替え可能 |
+| 5 | **審査員向け: Admin** | 任意 | 管理者ウォレットで接続すると **Admin** タブが表示 → 「Airdrop SKR（Devnet）」で審査員のアドレスに仮想 SKR を送付 | 任意アドレスに Devnet SKR を Airdrop できる（審査用・テスト用） |
+
+**デモ前の準備（審査員・デモ担当者）**
+
+- ウォレットを **Devnet** に切り替えておく（Phantom: 設定 → 開発者設定 → ネットワーク変更）
+- 審査員に SKR を渡す場合: 管理者が Admin タブから審査員のウォレットアドレスへ Airdrop
+
+**✅ 審査チェックリスト（デモ後）**
+
+- [ ] ウォレット接続（Devnet）が成功した
+- [ ] バトルエントリー（SOL または SKR 支払い）ができた
+- [ ] Judge で投票し、SKR 付与が確認できた
+- [ ] Profile でランク・戦績・SKR 残高が表示された
+- [ ] （任意）Admin から Airdrop で審査員アドレスに SKR を送付した
+
+**English: 3-minute judge demo (summary)**
+
+1. **My Battle** → Tap **CONNECT WALLET** → Connect with Phantom on **Devnet**.  
+2. Tap **READY TO BATTLE?** → Pick a tier (STREET / GALLERY / GRAND MUSEUM) → Choose a photo → **PAY SOL** or **PAY SKR** to enter.  
+3. **Judge** tab → Tap **VOTE** on a battle → Tap the better photo; **+1 SKR** per vote.  
+4. **Profile** tab → Check SKR balance, rank, record, and language (8 languages).  
+5. **(Optional)** As admin wallet: **Admin** tab → **Airdrop SKR** to any address (e.g. judge’s wallet).
+
+---
+
+### 従来のテキスト手順（参考）
+
+1. **ウォレット接続**  
+   My Battle タブで「CONNECT WALLET」を押し、Phantom 等で **Devnet** に接続します。
+
+2. **バトル参加（支払い）**  
+   「READY TO BATTLE?」からいずれかのモード（STREET / GALLERY / GRAND MUSEUM）を選び、写真を撮影または選択後、**「PAY X SOL」** または **「PAY Y SKR」** のいずれかでエントリーします。
+
+3. **ジャッジ（投票）**  
+   Judge タブに移動し、表示された 2 枚の写真のうち良い方をタップして投票します。1 投票ごとに **+1 SKR** が付与されます（スタミナ消費）。
+
+4. **プロフィール確認**  
+   Profile タブで SKR 残高・戦績・チーム情報を確認できます。
+
+5. **審査員向け: Admin から SKR 付与**  
+   管理者用ウォレットで接続すると Admin タブが表示されます。「Airdrop SKR（Devnet）」で**任意のアドレス**（審査員のウォレットなど）に仮想 SKR を送付できます。
+
+---
+
+### ADMIN_ADDRESS の設定
+
+Admin タブを表示するには、**Admin として使う Devnet ウォレットアドレス**を設定します。
+
+- **方法（推奨）:** `.env` に次を追加し、自分の Devnet ウォレットアドレスに書き換えます。  
+  `EXPO_PUBLIC_ADMIN_ADDRESS=あなたのDevnetウォレットアドレス`
+- 未設定の場合は `constants/admin.ts` のデフォルト値が使われます。変更後は Metro を再起動（`npx expo start --clear`）してください。
+
+## Solana Mobile (Saga/Seeker) & Development Build
+
+WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** を使用します。**Expo Go では動きません**。Saga/Seeker 実機で Phantom 等と連携するには **Development Build** が必要です。
+
+1. `npx eas build --profile development --platform android` で APK をビルド
+2. 生成された APK を端末にインストール
+3. `npx expo start --dev-client` で開発サーバーに接続して起動
+
+`eas.json` の `development` プロファイルで `developmentClient: true` が設定済みです。Seeker Coin (SKR) のオンチェーン残高を表示するには `lib/solana-mwa.ts` の `SKR_MINT_DEVNET` を実際の SKR トークン Mint アドレスに差し替えてください。
+
+## 環境変数（APIキー・秘密鍵）
+
+機密は `.env` にのみ書きます。`.env` は Git に含めません。
+
+**Expo SDK 49 以降:** アプリ内で読み込むには変数名の先頭に `EXPO_PUBLIC_` をつけてください。
+
+1. `.env.example` を `.env` にコピーする  
+   ```bash
+   cp .env.example .env
+   ```
+2. `.env` を開き、次の変数に Supabase の URL と Anon Key を入れる（Supabase Dashboard → Settings → API で確認）
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+3. 既存の `.env` で `SUPABASE_URL` / `SUPABASE_ANON_KEY` を使っている場合は、上記の名前に変更するか、`.env.example` を参考に追加する
+4. 環境変数を変更したら **Metro を止めてキャッシュクリアしてから再起動**する（下記「キャッシュクリア」参照）
+
+## Supabase（写真アップロード & バトルDB）
+
+1. **Storage バケット作成**  
+   Supabase Dashboard → Storage → New bucket で `battle-photos` を作成し、**Public** にしてください。
+
+2. **バトルテーブル作成**  
+   Supabase Dashboard → SQL Editor で `supabase/migrations/001_create_battles.sql` の内容を貼り付けて実行してください。
+
+3. **Admin 機能を動かす（KPI・Fill with Bot・Generate Dummy Battles 等）**  
+   Admin タブの KPI 表示やダミーバトル生成を有効にするには、次のマイグレーションを **順番に** SQL Editor で実行してください。  
+   詳細は `docs/SUPABASE_MIGRATIONS.md` を参照してください。  
+   - 最低限: `004_system_settings.sql`（メンテナンススイッチ）、`005_admin_stats.sql` または `007_admin_stats_skr.sql`（KPI ビュー）、`006_votes_table.sql`（投票テーブル）  
+   - 一括実行用の例: `supabase/run_in_sql_editor.sql` に主要なテーブル・ビューがまとまっています。既に 001 で `battles` を作成済みの場合は、004 以降の部分だけ実行しても構いません。
+
+4. **キー**  
+   URL と anon key は `.env` の `EXPO_PUBLIC_SUPABASE_URL` と `EXPO_PUBLIC_SUPABASE_ANON_KEY` で設定します（Expo SDK 49+ でアプリ内に読み込まれます）。
+
+## キャッシュクリア（環境変数変更後・白画面・ルート警告が出る場合）
+
+1. ターミナルで Metro を **Ctrl+C** で停止する  
+2. 次を実行してから再起動する  
+   ```bash
+   cd /Users/jirapornkahaloon/WorldShot
+   npx expo start --clear
+   ```  
+   または開発ビルドで実機に出す場合  
+   ```bash
+   npx expo run:android --device
+   ```  
+   （`--clear` は Metro のキャッシュをクリアします）
+
+## コードを Gemini 等に送る場合（やり方B）
+
+- **このリポジトリをそのまま送って大丈夫です。** APIキーや秘密鍵はコードに書いておらず、`.env` で読み込んでいます。
+- **送付時は `.env` を送らないでください。** `.env` は `.gitignore` に入っているので、Git で共有しなければ含まれません。
+- 相手に渡すだけの ZIP やフォルダコピーをする場合は、`.env` フォルダ／ファイルを含めないようにしてください。
+
 ## Get a fresh project
 
 When you're ready, run:

@@ -1,0 +1,256 @@
+-- ============================================================
+-- WorldShot: 全マイグレーション一括実行（001〜019）
+-- Supabase Dashboard > SQL Editor に貼り付けて「Run」で実行
+-- ============================================================
+-- 初回セットアップ用。既に一部を実行済みの場合は、個別ファイルを番号順に実行してください。
+
+-- ========== 001: バトルテーブル ==========
+CREATE TABLE IF NOT EXISTS public.battles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  player_address TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('STREET', 'GALLERY', 'MUSEUM')),
+  amount_sol NUMERIC NOT NULL,
+  photo_url TEXT NOT NULL,
+  tx_signature TEXT,
+  result TEXT CHECK (result IN ('WIN', 'LOSE')),
+  my_votes INTEGER DEFAULT 0,
+  opp_votes INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_battles_created ON public.battles (created_at DESC);
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'battles' AND column_name = 'player_address') THEN CREATE INDEX IF NOT EXISTS idx_battles_player ON public.battles (player_address); END IF; END $$;
+ALTER TABLE public.battles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anon read battles" ON public.battles FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon insert battles" ON public.battles FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "Allow anon update battles" ON public.battles FOR UPDATE TO anon USING (true) WITH CHECK (true);
+-- updated_at があるテーブルだけ更新（既存テーブルに updated_at が無くてもエラーにしない）
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = TG_TABLE_SCHEMA AND table_name = TG_TABLE_NAME AND column_name = 'updated_at') THEN
+    NEW.updated_at = now();
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS battles_updated_at ON public.battles;
+CREATE TRIGGER battles_updated_at BEFORE UPDATE ON public.battles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+-- アプリの insertBattle が参照する creator_address（player_address がある場合だけそこからコピー）
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS creator_address TEXT;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'battles' AND column_name = 'player_address') THEN
+    UPDATE public.battles SET creator_address = player_address WHERE creator_address IS NULL AND player_address IS NOT NULL;
+  END IF;
+END $$;
+
+-- ========== 002: status カラム ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE public.battles DROP CONSTRAINT IF EXISTS battles_status_check;
+ALTER TABLE public.battles ADD CONSTRAINT battles_status_check CHECK (status IN ('searching', 'active', 'completed'));
+UPDATE public.battles SET status = 'completed' WHERE result IS NOT NULL;
+UPDATE public.battles SET status = 'active' WHERE result IS NULL AND status = 'completed';
+CREATE INDEX IF NOT EXISTS idx_battles_status ON public.battles (status);
+
+-- ========== 003: expired ==========
+ALTER TABLE public.battles DROP CONSTRAINT IF EXISTS battles_status_check;
+ALTER TABLE public.battles ADD CONSTRAINT battles_status_check CHECK (status IN ('searching', 'active', 'completed', 'expired'));
+
+-- ========== 004: system_settings ==========
+CREATE TABLE IF NOT EXISTS public.system_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  is_maintenance_mode BOOLEAN NOT NULL DEFAULT false,
+  min_app_version TEXT NOT NULL DEFAULT '1.0.0',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- id が TEXT のときだけ挿入（既存テーブルが id BIGINT 等だとエラーになるため）
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'system_settings' AND column_name = 'id' AND data_type = 'text') THEN
+    INSERT INTO public.system_settings (id, is_maintenance_mode, min_app_version) VALUES ('default', false, '1.0.0') ON CONFLICT (id) DO NOTHING;
+  END IF;
+END $$;
+ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anon read system_settings" ON public.system_settings FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon update system_settings" ON public.system_settings FOR UPDATE TO anon USING (true) WITH CHECK (true);
+CREATE INDEX IF NOT EXISTS idx_system_settings_id ON public.system_settings (id);
+
+-- ========== 005: admin_stats（アプリは battles_count を参照） ==========
+DROP VIEW IF EXISTS public.admin_stats;
+CREATE OR REPLACE VIEW public.admin_stats AS
+SELECT
+  (SELECT COUNT(*)::bigint FROM public.battles) AS battles_count,
+  (SELECT COUNT(*)::bigint FROM public.battles WHERE status IN ('searching', 'active')) AS active_battles,
+  (SELECT COALESCE(SUM(amount_sol), 0)::numeric FROM public.battles) AS total_revenue_sol;
+GRANT SELECT ON public.admin_stats TO anon;
+
+-- ========== 006: votes ==========
+CREATE TABLE IF NOT EXISTS public.votes (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  battle_id UUID NOT NULL REFERENCES public.battles(id) ON DELETE CASCADE,
+  voter_address TEXT NOT NULL,
+  choice TEXT NOT NULL CHECK (choice IN ('A', 'B')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(battle_id, voter_address)
+);
+CREATE INDEX IF NOT EXISTS idx_votes_battle ON public.votes (battle_id);
+CREATE INDEX IF NOT EXISTS idx_votes_voter ON public.votes (voter_address);
+ALTER TABLE public.votes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anon read votes" ON public.votes FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon insert votes" ON public.votes FOR INSERT TO anon WITH CHECK (true);
+
+-- ========== 007: amount_skr + admin_stats SKR ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS amount_skr NUMERIC NOT NULL DEFAULT 0;
+DROP VIEW IF EXISTS public.admin_stats;
+CREATE OR REPLACE VIEW public.admin_stats AS
+SELECT
+  (SELECT COUNT(*)::bigint FROM public.battles) AS battles_count,
+  (SELECT COUNT(*)::bigint FROM public.battles WHERE status IN ('searching', 'active')) AS active_battles,
+  (SELECT COALESCE(SUM(amount_sol), 0)::numeric FROM public.battles) AS total_revenue_sol,
+  (SELECT COALESCE(SUM(amount_skr), 0)::numeric FROM public.battles) AS total_revenue_skr;
+GRANT SELECT ON public.admin_stats TO anon;
+
+-- ========== 008: player2_address ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS player2_address TEXT;
+CREATE INDEX IF NOT EXISTS idx_battles_player2 ON public.battles (player2_address);
+
+-- ========== 009: teams & profiles ==========
+CREATE TABLE IF NOT EXISTS public.teams (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  name TEXT NOT NULL,
+  owner_address TEXT NOT NULL
+);
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'teams' AND column_name = 'owner_address') THEN CREATE INDEX IF NOT EXISTS idx_teams_owner ON public.teams (owner_address); END IF; END $$;
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  wallet_address TEXT NOT NULL UNIQUE,
+  team_id UUID REFERENCES public.teams(id) ON DELETE SET NULL,
+  total_battles INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  rank TEXT NOT NULL DEFAULT 'OBSERVER' CHECK (rank IN ('OBSERVER', 'STREET', 'STUDIO', 'GALLERY', 'ICON'))
+);
+CREATE INDEX IF NOT EXISTS idx_profiles_wallet ON public.profiles (wallet_address);
+CREATE INDEX IF NOT EXISTS idx_profiles_team ON public.profiles (team_id);
+DROP TRIGGER IF EXISTS profiles_updated_at ON public.profiles;
+CREATE TRIGGER profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+ALTER TABLE public.teams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anon read teams" ON public.teams FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon insert teams" ON public.teams FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "Allow anon update teams" ON public.teams FOR UPDATE TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "Allow anon read profiles" ON public.profiles FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon insert profiles" ON public.profiles FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "Allow anon update profiles" ON public.profiles FOR UPDATE TO anon USING (true) WITH CHECK (true);
+
+-- ========== 010: RLS teams/profiles ==========
+DROP POLICY IF EXISTS "Enable insert for all users" ON public.teams;
+CREATE POLICY "Enable insert for all users" ON public.teams FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Enable update for users based on wallet" ON public.profiles;
+CREATE POLICY "Enable update for users based on wallet" ON public.profiles FOR UPDATE USING (true) WITH CHECK (true);
+
+-- ========== 011: profiles skr ==========
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS skr INTEGER NOT NULL DEFAULT 0;
+
+-- ========== 012: profiles stamina ==========
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS stamina INTEGER NOT NULL DEFAULT 25;
+
+-- ========== 013: status check (completed/expired) ==========
+ALTER TABLE public.battles DROP CONSTRAINT IF EXISTS battles_status_check;
+ALTER TABLE public.battles ADD CONSTRAINT battles_status_check CHECK (status IN ('searching', 'active', 'completed', 'expired'));
+
+-- ========== 014: teams total_score ==========
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS total_score INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_teams_total_score ON public.teams (total_score DESC);
+
+-- ========== 015: reports, report_count, is_banned ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS report_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_battles_is_banned ON public.battles (is_banned) WHERE is_banned = FALSE;
+CREATE TABLE IF NOT EXISTS public.reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  battle_id UUID NOT NULL REFERENCES public.battles(id) ON DELETE CASCADE,
+  reporter_address TEXT NOT NULL,
+  UNIQUE(battle_id, reporter_address)
+);
+CREATE INDEX IF NOT EXISTS idx_reports_battle ON public.reports (battle_id);
+CREATE INDEX IF NOT EXISTS idx_reports_reporter ON public.reports (reporter_address);
+ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow anon read reports" ON public.reports FOR SELECT TO anon USING (true);
+CREATE POLICY "Allow anon insert reports" ON public.reports FOR INSERT TO anon WITH CHECK (true);
+
+-- ========== 016: tier, team_contribution ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS tier TEXT NOT NULL DEFAULT 'street' CHECK (tier IN ('street', 'gallery', 'premium'));
+CREATE INDEX IF NOT EXISTS idx_battles_tier ON public.battles (tier);
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS team_contribution INTEGER NOT NULL DEFAULT 0;
+
+-- ========== 017: monthly_themes（019 で上書きされるが、019 が DROP するのでここで作成） ==========
+CREATE TABLE IF NOT EXISTS public.monthly_themes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  year_month TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_monthly_themes_year_month ON public.monthly_themes (year_month);
+ALTER TABLE public.monthly_themes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow anon read monthly_themes" ON public.monthly_themes;
+CREATE POLICY "Allow anon read monthly_themes" ON public.monthly_themes FOR SELECT TO anon USING (true);
+
+-- ========== 018: player2_photo_url ==========
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS player2_photo_url TEXT;
+
+-- ========== 019: consolidated ==========
+DROP TABLE IF EXISTS public.monthly_themes;
+CREATE TABLE public.monthly_themes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  year_month TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_monthly_themes_year_month ON public.monthly_themes (year_month);
+ALTER TABLE public.monthly_themes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow anon read monthly_themes" ON public.monthly_themes;
+CREATE POLICY "Allow anon read monthly_themes" ON public.monthly_themes FOR SELECT TO anon USING (true);
+INSERT INTO public.monthly_themes (year_month, title, description) VALUES
+  ('2026-01', 'My Essentials', 'Daily items, What''s in my bag, Gadgets, Fashion'),
+  ('2026-02', 'Sweet Treats', 'Desserts, Chocolate, Fruit, Cafe sweets'),
+  ('2026-03', 'Street Snap', 'City vibe, Architecture, Roads, Cool angle'),
+  ('2026-04', 'Cutest Things', 'Pets, Animals, Plushies, Small objects'),
+  ('2026-05', 'Green Life', 'Houseplants, Flowers, Nature, Park'),
+  ('2026-06', 'Coffee & Tea', 'Cafe vibe, Latte art, Mugs, Relax time'),
+  ('2026-07', 'Sky High', 'Blue sky, Clouds, Sunset, Window view'),
+  ('2026-08', 'Refreshing', 'Cold drinks, Water, Splash, Glass'),
+  ('2026-09', 'Monochrome', 'Black & White, Minimalist, Shadows, Cool'),
+  ('2026-10', 'Lights & Neon', 'Night view, Street lights, Candle, Glow'),
+  ('2026-11', 'Kicks & Steps', 'Shoes, Stairs, Walking, Street fashion'),
+  ('2026-12', 'Delicious', 'Best meal, Lunch, Dinner, Cooking')
+ON CONFLICT (year_month) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description;
+
+ALTER TABLE public.battles DROP CONSTRAINT IF EXISTS battles_status_check;
+ALTER TABLE public.battles ADD CONSTRAINT battles_status_check CHECK (status IN ('searching', 'active', 'completed', 'expired'));
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS report_count INTEGER DEFAULT 0;
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS is_banned BOOLEAN DEFAULT FALSE;
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT 'street';
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS player2_photo_url TEXT;
+ALTER TABLE public.battles ADD COLUMN IF NOT EXISTS player2_address TEXT;
+
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS total_score INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_teams_total_score ON public.teams (total_score DESC);
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS team_contribution INTEGER DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_profiles_team_contribution ON public.profiles (team_contribution DESC);
+
+CREATE TABLE IF NOT EXISTS public.battle_reports (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  battle_id UUID REFERENCES public.battles(id) NOT NULL,
+  reporter_id UUID REFERENCES auth.users(id) NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  UNIQUE(battle_id, reporter_id)
+);
+
+NOTIFY pgrst, 'reload schema';

@@ -30,7 +30,8 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files（APIキー・秘密鍵は .env に書く）
+.env
 .env*.local
 
 # typescript

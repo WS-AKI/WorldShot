@@ -1,112 +1,113 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React from 'react';
+import { StyleSheet, Text, View, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+const COLORS = {
+  bg: '#050508',
+  cardBg: '#12121a',
+  primary: '#00f3ff',
+  secondary: '#ff0055',
+  success: '#00ff9d',
+  gold: '#ffd700',
+  text: '#ffffff',
+  textDim: '#889bb5',
+  border: '#2a2a35',
+};
 
-export default function TabTwoScreen() {
+export default function ExploreScreen() {
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>WorldShot</Text>
+        <Text style={styles.subtitle}>Photo Battle on Solana</Text>
+      </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>HOW TO PLAY</Text>
+          <View style={styles.card}>
+            <Text style={styles.stepLabel}>1. SHOOT</Text>
+            <Text style={styles.body}>
+              写真を撮ってバトルにエントリー。STREET / GALLERY / WORLD のいずれかを選び、SOL または SKR で参加費を支払います。
+            </Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.stepLabel}>2. MATCH</Text>
+            <Text style={styles.body}>
+              マッチングが成立すると対戦開始。ほかのプレイヤーがあなたの写真と相手の写真に投票。先に15票獲得した方が勝利です。
+            </Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.stepLabel}>3. JUDGE</Text>
+            <Text style={styles.body}>
+              Judge タブでほかの人のバトルに投票すると SKR を獲得。スタミナを消費して投票し、今月のテーマに沿った目利きを競います。
+            </Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.stepLabel}>4. EARN</Text>
+            <Text style={styles.body}>
+              勝利で賞金 SKR、敗北時もサルベージ報酬。チームに参加して貢献ポイントを貯めましょう。
+            </Text>
+          </View>
+        </View>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>PRACTICE MODE</Text>
+          <Text style={styles.body}>
+            ウォレット接続前でも「練習モード」でバトルやジャッジの流れを体験できます。オンチェーン送金は発生しません。
+          </Text>
+        </View>
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Monolith Hackathon • Solana Mobile</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  header: {
+    padding: 20,
+    paddingTop: 12,
+    borderBottomWidth: 1,
+    borderColor: COLORS.border,
   },
-  titleContainer: {
-    flexDirection: 'row',
-    gap: 8,
+  title: {
+    color: COLORS.primary,
+    fontSize: 24,
+    fontWeight: '900',
+    letterSpacing: 2,
   },
+  subtitle: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
+  scroll: { flex: 1 },
+  scrollContent: { padding: 16, paddingBottom: 60 },
+  section: { marginBottom: 24 },
+  sectionTitle: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginBottom: 12,
+    letterSpacing: 1,
+  },
+  card: {
+    backgroundColor: COLORS.cardBg,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  stepLabel: {
+    color: COLORS.gold,
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 6,
+    letterSpacing: 0.5,
+  },
+  body: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 22,
+  },
+  footer: { alignItems: 'center', marginTop: 24, marginBottom: 16 },
+  footerText: { color: COLORS.textDim, fontSize: 11 },
 });

@@ -188,3 +188,12 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+- ## ⚠️ アイデア・コードの利用について
+
+本プロジェクトのアイデアおよびソースコードの著作権は制作者に帰属します。
+
+- **無断でのアイデア盗用・コードの再配布・ハッカソン等への流用は固くお断りします。**
+- もし本作品を参考にブラッシュアップしたい、または二次利用したい場合は、**必ず事前に一言お声がけください。**
+
+リスペクトのあるクリエイターの方からのご連絡は歓迎します。一緒に面白いものを作りましょう！

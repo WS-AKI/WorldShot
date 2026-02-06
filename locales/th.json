@@ -124,6 +124,8 @@
     "cancelDone": "ยกเลิกแล้ว",
     "cancelDoneSub": "เงินจะกลับเข้าวอลเล็ตในไม่ช้า",
     "cancelFailed": "ยกเลิกไม่สำเร็จ",
+    "refundFailed": "การคืนเงินล้มเหลว",
+    "cancelDoneWithRefund": "ยกเลิกแล้ว ส่งคืน SOL แล้ว",
     "myTeam": "My Team",
     "myTeamCard": "ทีมของฉัน",
     "members": "สมาชิก",
@@ -169,7 +171,13 @@
     "transactionHistory": "ประวัติธุรกรรม",
     "skrHistory": "ประวัติรับ/ใช้ SKR",
     "language": "ภาษา",
-    "languageSub": "ภาษาที่แสดงในแอป"
+    "languageSub": "ภาษาที่แสดงในแอป",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Solana Network",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "Test SOL received",
+    "networkSwitched": "Network switched",
+    "networkSwitchedReconnect": "The connection endpoint has been changed. Please reconnect your wallet."
   },
   "settings": {
     "language": "ภาษา",

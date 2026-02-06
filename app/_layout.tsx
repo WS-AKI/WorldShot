@@ -10,8 +10,10 @@ import { WalletProvider } from '@/contexts/wallet-context';
 import { SystemSettingsProvider } from '@/contexts/system-settings-context';
 import { LocaleProvider } from '@/contexts/locale-context';
 import { NetworkProvider, useNetwork } from '@/contexts/network-context';
+import { SolanaNetworkProvider, useSolanaNetwork } from '@/contexts/solana-network-context';
 import { OnboardingGate } from '@/components/OnboardingGate';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { DevnetBanner } from '@/components/DevnetBanner';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -19,9 +21,11 @@ export const unstable_settings = {
 
 function AppContent() {
   const { isConnected } = useNetwork();
+  const { isDevnet } = useSolanaNetwork();
 
   return (
     <View style={{ flex: 1 }}>
+      {isDevnet && <DevnetBanner />}
       {isConnected === false && <OfflineBanner />}
       <Stack
         screenOptions={{
@@ -48,19 +52,21 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <WalletProvider>
-        <LocaleProvider>
-          <NetworkProvider>
-            <OnboardingGate>
-              <SystemSettingsProvider>
-                <PrizeHistoryProvider>
-                  <AppContent />
-                </PrizeHistoryProvider>
-              </SystemSettingsProvider>
-            </OnboardingGate>
-          </NetworkProvider>
-        </LocaleProvider>
-      </WalletProvider>
+      <SolanaNetworkProvider>
+        <WalletProvider>
+          <LocaleProvider>
+            <NetworkProvider>
+              <OnboardingGate>
+                <SystemSettingsProvider>
+                  <PrizeHistoryProvider>
+                    <AppContent />
+                  </PrizeHistoryProvider>
+                </SystemSettingsProvider>
+              </OnboardingGate>
+            </NetworkProvider>
+          </LocaleProvider>
+        </WalletProvider>
+      </SolanaNetworkProvider>
     </ThemeProvider>
   );
 }

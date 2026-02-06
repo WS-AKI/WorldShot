@@ -124,6 +124,8 @@
     "cancelDone": "تم الإلغاء",
     "cancelDoneSub": "سيظهر الاسترداد في المحفظة قريباً.",
     "cancelFailed": "فشل الإلغاء.",
+    "refundFailed": "فشل الاسترداد",
+    "cancelDoneWithRefund": "تم الإلغاء. تم إرسال استرداد SOL.",
     "myTeam": "My Team",
     "myTeamCard": "فريقي",
     "members": "أعضاء",
@@ -169,7 +171,13 @@
     "transactionHistory": "سجل المعاملات",
     "skrHistory": "سجل اكتساب/صرف SKR",
     "language": "اللغة",
-    "languageSub": "لغة عرض التطبيق"
+    "languageSub": "لغة عرض التطبيق",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "شبكة Solana",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "تم استلام Test SOL",
+    "networkSwitched": "تم تغيير الشبكة",
+    "networkSwitchedReconnect": "تم تغيير نقطة الاتصال. يرجى إعادة توصيل المحفظة."
   },
   "settings": {
     "language": "اللغة",

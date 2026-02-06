@@ -124,6 +124,8 @@
     "cancelDone": "Cancelled",
     "cancelDoneSub": "Refund will appear in wallet shortly.",
     "cancelFailed": "Cancel failed.",
+    "refundFailed": "Refund failed",
+    "cancelDoneWithRefund": "Cancelled. SOL refund has been sent.",
     "myTeam": "My Team",
     "myTeamCard": "My Team Card",
     "members": "Members",
@@ -169,7 +171,13 @@
     "transactionHistory": "Transaction History",
     "skrHistory": "SKR earn/spend history",
     "language": "Language",
-    "languageSub": "App display language"
+    "languageSub": "App display language",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Solana Network",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "Test SOL received",
+    "networkSwitched": "Network switched",
+    "networkSwitchedReconnect": "The connection endpoint has been changed. Please reconnect your wallet."
   },
   "settings": {
     "language": "Language",

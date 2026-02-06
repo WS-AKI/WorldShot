@@ -66,7 +66,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       }
       return {
         ok: false,
-        message: result.message ?? '接続に失敗しました',
+        message: result.status === 'error' ? (result.message ?? '接続に失敗しました') : '接続に失敗しました',
       };
     },
     []

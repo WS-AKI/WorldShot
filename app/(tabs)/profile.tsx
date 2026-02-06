@@ -9,11 +9,14 @@ import {
   TextInput,
   ActivityIndicator,
   Modal,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useWallet } from '../../contexts/wallet-context';
+import { useSolanaNetwork } from '../../contexts/solana-network-context';
 import { useLocale, type LocaleCode } from '../../contexts/locale-context';
+import { requestAirdrop } from '../../lib/solana-mwa';
 import { GAME_RULES } from '../../constants/GameRules';
 import {
   getProfile,
@@ -32,6 +35,8 @@ import {
   cancelBattle,
   type SearchingBattleRow,
 } from '../../lib/supabase-battles';
+import { refundSOL, solToLamports } from '../../lib/refund-sol';
+import { isRefundFailure } from '../../lib/refund-types';
 import { OPERATOR_WALLET_ADDRESS } from '../../constants/admin';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
 
@@ -99,8 +104,11 @@ const LOCALE_OPTIONS: { code: LocaleCode; labelKey: string }[] = [
 ];
 
 export default function ProfileScreen() {
-  const { walletAddress, skrBalance, setSkrBalance, connectWallet: connectWalletCtx, refreshBalances } = useWallet();
+  const { walletAddress, skrBalance, setSkrBalance, connectWallet: connectWalletCtx, disconnectWallet, refreshBalances } = useWallet();
+  const { network, setNetwork, isDevnet, refreshTrigger } = useSolanaNetwork();
   const { locale, setLocale, t } = useLocale();
+  const [airdropLoading, setAirdropLoading] = useState(false);
+  const [airdropToast, setAirdropToast] = useState(false);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [teamName, setTeamName] = useState('');
   const [memberCount, setMemberCount] = useState(0);
@@ -169,6 +177,10 @@ export default function ProfileScreen() {
     getMySearchingBattles(walletAddress).then(setSearchingBattles);
   }, [walletAddress]);
 
+  useEffect(() => {
+    if (walletAddress?.trim() && refreshTrigger > 0) refreshBalances();
+  }, [refreshTrigger, walletAddress, refreshBalances]);
+
   const refreshSearchingBattles = () => {
     if (walletAddress?.trim()) getMySearchingBattles(walletAddress).then(setSearchingBattles);
   };
@@ -186,13 +198,34 @@ export default function ProfileScreen() {
             setCancellingId(battleId);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             const ok = await cancelBattle(battleId);
-            setCancellingId(null);
-            if (ok) {
-              refreshSearchingBattles();
-              Alert.alert(t('profile.cancelDone'), t('profile.cancelDoneSub'));
-            } else {
+            if (!ok) {
+              setCancellingId(null);
               Alert.alert(t('common.error'), t('profile.cancelFailed'));
+              return;
             }
+            const battle = searchingBattles.find((b) => b.id === battleId);
+            const amountSol = battle?.amount_sol ?? 0;
+            const recipientAddress = (battle?.creator_address ?? walletAddress ?? '').trim();
+            if (amountSol > 0 && recipientAddress) {
+              const refundResult = await refundSOL({
+                battleId,
+                amountLamports: solToLamports(amountSol),
+                recipientAddress,
+              });
+              setCancellingId(null);
+              if (isRefundFailure(refundResult)) {
+                const msg = refundResult.error.message || t('profile.refundFailed');
+                Alert.alert(t('profile.refundFailed'), msg);
+              } else {
+                refreshSearchingBattles();
+                Alert.alert(t('profile.cancelDone'), t('profile.cancelDoneWithRefund'));
+                return;
+              }
+            } else {
+              setCancellingId(null);
+            }
+            refreshSearchingBattles();
+            Alert.alert(t('profile.cancelDone'), t('profile.cancelDoneSub'));
           },
         },
       ]
@@ -462,6 +495,69 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
           </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('profile.developerOptions')}</Text>
+          <View style={styles.developerCard}>
+            <View style={styles.developerRow}>
+              <Text style={styles.developerLabel}>{t('profile.solanaNetwork')}</Text>
+              <View style={styles.developerBadgeWrap}>
+                <View style={[styles.developerBadge, isDevnet ? styles.developerBadgeDevnet : styles.developerBadgeMainnet]}>
+                  <Text style={styles.developerBadgeText}>{isDevnet ? 'Devnet' : 'Mainnet-beta'}</Text>
+                </View>
+                <Switch
+                  value={isDevnet}
+                  onValueChange={(v) => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    const next = v ? 'devnet' : 'mainnet-beta';
+                    setNetwork(next);
+                    disconnectWallet();
+                    Alert.alert(
+                      t('profile.networkSwitched'),
+                      t('profile.networkSwitchedReconnect'),
+                      [{ text: t('common.close'), style: 'default' }]
+                    );
+                  }}
+                  trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                  thumbColor={COLORS.text}
+                />
+              </View>
+            </View>
+            {isDevnet && walletAddress?.trim() && (
+              <TouchableOpacity
+                style={[styles.getTestSolBtn, airdropLoading && styles.getTestSolBtnDisabled]}
+                onPress={async () => {
+                  if (airdropLoading || !walletAddress?.trim()) return;
+                  setAirdropLoading(true);
+                  try {
+                    await requestAirdrop(walletAddress);
+                    setAirdropToast(true);
+                    setTimeout(() => setAirdropToast(false), 2800);
+                    refreshBalances();
+                  } catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    Alert.alert(t('common.error'), msg);
+                  } finally {
+                    setAirdropLoading(false);
+                  }
+                }}
+                disabled={airdropLoading}
+                activeOpacity={0.8}
+              >
+                {airdropLoading ? (
+                  <ActivityIndicator size="small" color="#000" />
+                ) : (
+                  <Text style={styles.getTestSolBtnText}>{t('profile.getTestSol')}</Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+          {airdropToast && (
+            <View style={styles.airdropToast}>
+              <Text style={styles.airdropToastText}>✓ {t('profile.airdropSuccess')}</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.section}>
@@ -774,6 +870,44 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   walletAddress: { color: COLORS.text, fontSize: 16, fontFamily: 'monospace' },
+  developerCard: {
+    backgroundColor: COLORS.cardBg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+  },
+  developerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  developerLabel: { color: COLORS.textDim, fontSize: 14, fontWeight: '600' },
+  developerBadgeWrap: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  developerBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    minWidth: 100,
+    alignItems: 'center',
+  },
+  developerBadgeMainnet: { backgroundColor: 'rgba(0, 243, 255, 0.2)', borderWidth: 1, borderColor: COLORS.primary },
+  developerBadgeDevnet: { backgroundColor: 'rgba(192, 57, 43, 0.3)', borderWidth: 1, borderColor: '#c0392b' },
+  developerBadgeText: { color: COLORS.text, fontSize: 12, fontWeight: '800' },
+  getTestSolBtn: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  getTestSolBtnDisabled: { opacity: 0.7 },
+  getTestSolBtnText: { color: '#000', fontWeight: '800', fontSize: 14 },
+  airdropToast: {
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: COLORS.success,
+    borderRadius: 10,
+    alignSelf: 'flex-start',
+  },
+  airdropToastText: { color: '#000', fontWeight: '800', fontSize: 13 },
   skrBalance: {
     color: '#FFD700',
     fontSize: 28,

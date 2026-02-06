@@ -124,6 +124,8 @@
     "cancelDone": "취소되었습니다",
     "cancelDoneSub": "환불은 잠시 후 지갑에 반영됩니다.",
     "cancelFailed": "취소에 실패했습니다.",
+    "refundFailed": "환불 실패",
+    "cancelDoneWithRefund": "취소되었습니다. SOL 환불이 전송되었습니다.",
     "myTeam": "My Team",
     "myTeamCard": "내 팀",
     "members": "멤버",
@@ -169,7 +171,13 @@
     "transactionHistory": "거래 내역",
     "skrHistory": "SKR 적립·사용 내역",
     "language": "언어",
-    "languageSub": "앱 표시 언어"
+    "languageSub": "앱 표시 언어",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Solana 네트워크",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "Test SOL 수신됨",
+    "networkSwitched": "네트워크 전환됨",
+    "networkSwitchedReconnect": "연결 엔드포인트가 변경되었습니다. 지갑을 다시 연결해 주세요."
   },
   "settings": {
     "language": "언어",

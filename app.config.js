@@ -9,5 +9,7 @@ module.exports = {
     // フォールバック: 旧変数名も読む（.env を EXPO_PUBLIC_ に移行中の場合）
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '',
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '',
+    EXPO_PUBLIC_SOLANA_RPC_MAINNET: process.env.EXPO_PUBLIC_SOLANA_RPC_MAINNET || '',
+    EXPO_PUBLIC_SOLANA_RPC_DEVNET: process.env.EXPO_PUBLIC_SOLANA_RPC_DEVNET || '',
   },
 };

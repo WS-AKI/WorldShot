@@ -124,6 +124,8 @@
     "cancelDone": "Annulé",
     "cancelDoneSub": "Le remboursement apparaîtra dans le wallet sous peu.",
     "cancelFailed": "Échec de l'annulation.",
+    "refundFailed": "Échec du remboursement",
+    "cancelDoneWithRefund": "Annulé. Le remboursement SOL a été envoyé.",
     "myTeam": "My Team",
     "myTeamCard": "Mon équipe",
     "members": "Membres",
@@ -169,7 +171,13 @@
     "transactionHistory": "Historique des transactions",
     "skrHistory": "Historique gains/dépenses SKR",
     "language": "Langue",
-    "languageSub": "Langue de l'application"
+    "languageSub": "Langue de l'application",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Réseau Solana",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "Test SOL reçu",
+    "networkSwitched": "Réseau modifié",
+    "networkSwitchedReconnect": "L'endpoint de connexion a changé. Veuillez reconnecter votre portefeuille."
   },
   "settings": {
     "language": "Langue",

@@ -124,6 +124,8 @@
     "cancelDone": "已取消",
     "cancelDoneSub": "退款将稍后到账钱包。",
     "cancelFailed": "取消失败。",
+    "refundFailed": "退款失败",
+    "cancelDoneWithRefund": "已取消，SOL 已退款。",
     "myTeam": "My Team",
     "myTeamCard": "我的战队",
     "members": "成员",
@@ -169,7 +171,13 @@
     "transactionHistory": "交易记录",
     "skrHistory": "SKR 收支记录",
     "language": "语言",
-    "languageSub": "应用显示语言"
+    "languageSub": "应用显示语言",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Solana 网络",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "已收到 Test SOL",
+    "networkSwitched": "已切换网络",
+    "networkSwitchedReconnect": "连接端点已更改，请重新连接钱包。"
   },
   "settings": {
     "language": "语言",

@@ -7,7 +7,6 @@ import * as ImageManipulator from 'expo-image-manipulator';
 
 const MAX_PX = 1024;
 const COMPRESS_QUALITY = 0.7; // 0.7 で十分軽く、見た目も維持
-const OUTPUT_FORMAT: 'jpeg' = 'jpeg'; // PNG より JPEG の方が軽い
 
 /**
  * 画像の幅・高さを取得
@@ -41,7 +40,7 @@ export async function resizeAndCompressForUpload(uri: string): Promise<string> {
 
   const result = await ImageManipulator.manipulateAsync(uri, actions, {
     compress: COMPRESS_QUALITY,
-    format: OUTPUT_FORMAT,
+    format: ImageManipulator.SaveFormat.JPEG,
   });
 
   return result.uri;

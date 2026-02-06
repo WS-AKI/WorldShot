@@ -124,6 +124,8 @@
     "cancelDone": "キャンセルしました",
     "cancelDoneSub": "返金はしばらくするとウォレットに反映されます。",
     "cancelFailed": "キャンセルに失敗しました。",
+    "refundFailed": "返金に失敗しました",
+    "cancelDoneWithRefund": "キャンセルしました。SOL を返金送信しました。",
     "myTeam": "My Team",
     "myTeamCard": "マイチーム",
     "members": "メンバー",
@@ -169,7 +171,13 @@
     "transactionHistory": "取引履歴",
     "skrHistory": "SKR の獲得・消費履歴",
     "language": "言語",
-    "languageSub": "アプリの表示言語"
+    "languageSub": "アプリの表示言語",
+    "developerOptions": "Developer Options",
+    "solanaNetwork": "Solana ネットワーク",
+    "getTestSol": "Get Test SOL",
+    "airdropSuccess": "Test SOL を受け取りました",
+    "networkSwitched": "ネットワークを切り替えました",
+    "networkSwitchedReconnect": "接続先が変更されました。ウォレットを再接続してください。"
   },
   "settings": {
     "language": "言語",

@@ -128,6 +128,9 @@ WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** 
 3. 既存の `.env` で `SUPABASE_URL` / `SUPABASE_ANON_KEY` を使っている場合は、上記の名前に変更するか、`.env.example` を参考に追加する
 4. 環境変数を変更したら **Metro を止めてキャッシュクリアしてから再起動**する（下記「キャッシュクリア」参照）
 
+**「Server responded with 429」が出る場合**  
+未設定時は Ankr のパブリック RPC（rpc.ankr.com）を使用しており、公式 RPC より 429 が出にくいです。まだ出る場合は `.env` に `EXPO_PUBLIC_SOLANA_RPC_MAINNET` / `EXPO_PUBLIC_SOLANA_RPC_DEVNET` を Helius 等の URL に設定してください。残高は 30 秒キャッシュで重複リクエストを抑えています。
+
 ## Supabase（写真アップロード & バトルDB）
 
 1. **Storage バケット作成**  

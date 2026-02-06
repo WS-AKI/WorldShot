@@ -6,12 +6,12 @@
  */
 import { Buffer } from 'buffer';
 import {
-  Connection,
   PublicKey,
   Transaction,
   SystemProgram,
   LAMPORTS_PER_SOL,
 } from '@solana/web3.js';
+import { getConnection, getSolanaNetwork } from './solana-rpc';
 import { SKR_MINT_ADDRESS } from '../constants/tokens';
 
 // React Native / Expo 環境では Node.js のグローバル Buffer がないため、
@@ -46,10 +46,12 @@ try {
 }
 
 // ---------------------------------------------------------
-// 設定
+// 設定（接続先は solana-rpc の getConnection() で動的に切り替え）
 // ---------------------------------------------------------
-const NETWORK = 'https://api.devnet.solana.com';
-export const connection = new Connection(NETWORK, 'confirmed');
+/** 互換用: 初回ロード時の getConnection() を返す。動的切り替え時は getConnection() を利用すること */
+export function getConnectionCompat() {
+  return getConnection();
+}
 
 /**
  * 運営ウォレット（エントリー料・トークン受取先）
@@ -91,11 +93,12 @@ export async function connectWallet(
     return { status: 'error', address: null, message: 'MWA module not available (use development build with native modules)' };
   }
 
+  const chain = getSolanaNetwork() === 'devnet' ? 'solana:devnet' : 'solana:mainnet-beta';
   try {
     const authResult = await transact(async (wallet: Web3MobileWallet) => {
       return await wallet.authorize({
         identity: APP_IDENTITY,
-        chain: 'solana:devnet',
+        chain,
         ...(storedAuthToken ? { auth_token: storedAuthToken } : {}),
       });
     });
@@ -125,14 +128,50 @@ export async function connectWallet(
 }
 
 // ---------------------------------------------------------
+// 残高キャッシュ（429 レート制限対策: 短時間の重複リクエストを削減）
+// ---------------------------------------------------------
+const BALANCE_CACHE_TTL_MS = 30_000; // 30秒（429 対策で RPC 呼び出しを削減）
+let balanceCache: {
+  sol: { address: string; value: number; at: number };
+  skr: { address: string; value: number; at: number };
+} = { sol: { address: '', value: 0, at: 0 }, skr: { address: '', value: 0, at: 0 } };
+
+function getCachedSol(address: string): number | null {
+  if (balanceCache.sol.address === address && Date.now() - balanceCache.sol.at < BALANCE_CACHE_TTL_MS) {
+    return balanceCache.sol.value;
+  }
+  return null;
+}
+function setCachedSol(address: string, value: number): void {
+  balanceCache.sol = { address, value, at: Date.now() };
+}
+function getCachedSkr(address: string): number | null {
+  if (balanceCache.skr.address === address && Date.now() - balanceCache.skr.at < BALANCE_CACHE_TTL_MS) {
+    return balanceCache.skr.value;
+  }
+  return null;
+}
+function setCachedSkr(address: string, value: number): void {
+  balanceCache.skr = { address, value, at: Date.now() };
+}
+
+// ---------------------------------------------------------
 // SOL 残高取得
 // ---------------------------------------------------------
 export async function getSolBalance(address: string): Promise<number> {
+  const cached = getCachedSol(address);
+  if (cached !== null) return cached;
   try {
+    const conn = getConnection();
     const pubkey = new PublicKey(address);
-    const balance = await connection.getBalance(pubkey);
-    return balance / LAMPORTS_PER_SOL;
-  } catch {
+    const balance = await conn.getBalance(pubkey);
+    const sol = balance / LAMPORTS_PER_SOL;
+    setCachedSol(address, sol);
+    return sol;
+  } catch (e) {
+    if (e instanceof Error && (e.message?.includes('429') || (e as { httpStatus?: number }).httpStatus === 429)) {
+      console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
+    }
     return 0;
   }
 }
@@ -141,21 +180,32 @@ export async function getSolBalance(address: string): Promise<number> {
 // Seeker Coin (SKR) 残高取得（SPL トークン）
 // ---------------------------------------------------------
 export async function getSkrBalance(address: string): Promise<number> {
+  const cached = getCachedSkr(address);
+  if (cached !== null) return cached;
   try {
+    const conn = getConnection();
     const owner = new PublicKey(address);
-    const accounts = await connection.getParsedTokenAccountsByOwner(owner, {
+    const accounts = await conn.getParsedTokenAccountsByOwner(owner, {
       mint: SKR_MINT,
     });
 
-    if (!accounts.value.length) return 0;
+    if (!accounts.value.length) {
+      setCachedSkr(address, 0);
+      return 0;
+    }
 
     let total = 0;
-    for (const { info } of accounts.value) {
-      const amount = (info as { tokenAmount?: { uiAmount: number | null } }).tokenAmount?.uiAmount;
+    for (const { account } of accounts.value) {
+      const parsed = (account.data as { parsed?: { info?: { tokenAmount?: { uiAmount: number | null } } } })?.parsed;
+      const amount = parsed?.info?.tokenAmount?.uiAmount;
       if (amount != null) total += amount;
     }
+    setCachedSkr(address, total);
     return total;
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && (e.message?.includes('429') || (e as { httpStatus?: number }).httpStatus === 429)) {
+      console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
+    }
     return 0;
   }
 }
@@ -175,10 +225,11 @@ export async function createAndSignTransaction(params: {
     throw new Error('MWA module not available (use development build with native modules)');
   }
 
+  const chain = getSolanaNetwork() === 'devnet' ? 'solana:devnet' : 'solana:mainnet-beta';
   const signature = await transact(async (wallet: Web3MobileWallet) => {
     const authResult = await wallet.authorize({
       identity: APP_IDENTITY,
-      chain: 'solana:devnet',
+      chain,
     });
 
     const account = authResult.accounts[0];
@@ -190,7 +241,8 @@ export async function createAndSignTransaction(params: {
         : (account.address as Uint8Array);
     const fromPubkey = new PublicKey(addrBytes);
 
-    const { blockhash } = await connection.getLatestBlockhash();
+    const conn = getConnection();
+    const { blockhash } = await conn.getLatestBlockhash();
     const transaction = new Transaction();
     transaction.recentBlockhash = blockhash;
     transaction.feePayer = fromPubkey;
@@ -209,7 +261,7 @@ export async function createAndSignTransaction(params: {
         to: TREASURY_WALLET_ADDRESS,
         amountSol: params.amount,
         lamports,
-        network: NETWORK,
+        network: getSolanaNetwork(),
       });
     } else {
       // SKR (SPL トークン) 送金
@@ -233,7 +285,7 @@ export async function createAndSignTransaction(params: {
         to: TREASURY_WALLET_ADDRESS,
         amountSkr: params.amount,
         amountBaseUnits: amountBaseUnits.toString(),
-        network: NETWORK,
+        network: getSolanaNetwork(),
       });
     }
 
@@ -245,6 +297,21 @@ export async function createAndSignTransaction(params: {
   });
 
   return signature;
+}
+
+// ---------------------------------------------------------
+// Devnet 専用: Test SOL Airdrop（requestAirdrop）
+// Devnet のときのみ UI から呼び出す想定
+// ---------------------------------------------------------
+export async function requestAirdrop(address: string): Promise<string> {
+  if (getSolanaNetwork() !== 'devnet') {
+    throw new Error('Airdrop is only available on Devnet');
+  }
+  const conn = getConnection();
+  const pubkey = new PublicKey(address);
+  const sig = await conn.requestAirdrop(pubkey, 1 * LAMPORTS_PER_SOL);
+  await conn.confirmTransaction(sig, 'confirmed');
+  return sig;
 }
 
 // ---------------------------------------------------------
@@ -260,10 +327,11 @@ export async function transferSkrToAddress(toAddress: string, amount: number): P
     throw new Error('Invalid address or amount');
   }
 
+  const chain = getSolanaNetwork() === 'devnet' ? 'solana:devnet' : 'solana:mainnet-beta';
   const signature = await transact(async (wallet: Web3MobileWallet) => {
     const authResult = await wallet.authorize({
       identity: APP_IDENTITY,
-      chain: 'solana:devnet',
+      chain,
     });
 
     const account = authResult.accounts[0];
@@ -281,7 +349,8 @@ export async function transferSkrToAddress(toAddress: string, amount: number): P
     const amountBaseUnits = BigInt(Math.floor(amount)) * BigInt(1_000_000_000);
 
     const transaction = new Transaction();
-    const { blockhash } = await connection.getLatestBlockhash();
+    const conn = getConnection();
+    const { blockhash } = await conn.getLatestBlockhash();
     transaction.recentBlockhash = blockhash;
     transaction.feePayer = fromPubkey;
     transaction.add(

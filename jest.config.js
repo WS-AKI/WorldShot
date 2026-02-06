@@ -6,6 +6,8 @@ module.exports = {
     'constants/**/*.ts',
     'contexts/**/*.tsx',
     'lib/**/*.ts',
+    'src/**/*.ts',
+    'hooks/**/*.ts',
     '!**/*.d.ts',
     '!**/node_modules/**',
   ],

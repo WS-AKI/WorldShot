@@ -1,4 +1,14 @@
 {
+  "emptyState": {
+    "joinFirstBattle": "Join your first battle!",
+    "joinFirstBattleSub": "Wins will show here in your prize history.",
+    "noBattlesYet": "No battles to judge right now",
+    "noBattlesYetSub": "Try practice mode or start a battle in My Battle",
+    "connectToVote": "Connect wallet to vote",
+    "connectToVoteSub": "Connect to see battles you can judge",
+    "noPrizeYet": "No prize history yet",
+    "noPrizeYetSub": "Your battle wins will appear here"
+  },
   "common": {
     "cancel": "إلغاء",
     "error": "خطأ",
@@ -16,12 +26,30 @@
     "reportFailed": "فشل الإبلاغ.",
     "networkError": "مشكلة في الاتصال. تحقق من الشبكة وحاول مرة أخرى.",
     "retry": "إعادة المحاولة",
-    "offline": "أنت غير متصل. تحقق من الاتصال."
+    "offline": "أنت غير متصل. تحقق من الاتصال.",
+    "tapToClose": "انقر للإغلاق"
+  },
+  "dailyBonus": {
+    "title": "مكافأة يومية",
+    "message": "استعادة الطاقة! تقليل وقت تطور الوحش الصغير"
+  },
+  "wallet": {
+    "errorTitle": "تعذر الاتصال بالمحفظة",
+    "errorHint": "افتح تطبيق محفظة مثل Phantom ووافق على طلب الاتصال من WorldShot.",
+    "retryConnect": "إعادة الاتصال"
+  },
+  "camera": {
+    "cancel": "إلغاء",
+    "takePhoto": "التقاط",
+    "permissionTitle": "صلاحية الكاميرا",
+    "permissionMessage": "يرجى السماح بالوصول إلى الكاميرا لالتقاط الصور.",
+    "permissionButton": "السماح"
   },
   "tabs": {
     "myBattle": "My Battle",
     "judge": "Judge",
     "profile": "Profile",
+    "summon": "Summon",
     "admin": "Admin"
   },
   "home": {
@@ -44,6 +72,7 @@
     "you": "أنت",
     "rival": "المنافس",
     "firstTo15": "الأول إلى 15 صوتاً يفوز!",
+    "votesFromJudge": "أصوات حية من تبويب Judge",
     "sendingTx": "جاري إرسال المعاملة...",
     "confirmInWallet": "أكد في المحفظة",
     "readyToBattle": "مستعد للمعركة؟",
@@ -63,7 +92,9 @@
     "tierStreet": "STREET SNAP",
     "tierGallery": "ART GALLERY",
     "tierMuseum": "GRAND MUSEUM",
-    "practiceTrial": "جرّب المعارك دون دفع على السلسلة"
+    "practiceTrial": "جرّب المعارك دون دفع على السلسلة",
+    "battleConnectionLost": "مشكلة في الاتصال. انتهت المعركة. تحقق من النتيجة في الملف الشخصي.",
+    "resultSaveFailed": "تعذر حفظ النتيجة. تحقق من الملف الشخصي لاحقاً."
   },
   "judge": {
     "voteToEarn": "صوّت واربح SKR",
@@ -147,6 +178,7 @@
     "joinTeamModal": "الانضمام لفريق",
     "joinTeamSub": "أدخل معرّف الفريق للانضمام",
     "teamIdPlaceholder": "معرّف الفريق (UUID)",
+    "enterTeamId": "الرجاء إدخال معرّف الفريق.",
     "join": "انضمام",
     "joinDone": "انضممت للفريق.",
     "joinFailed": "فشل الانضمام. تحقق من معرّف الفريق.",
@@ -190,14 +222,21 @@
     "french": "Français",
     "korean": "한국어"
   },
+  "languageSelect": {
+    "title": "اختر لغتك"
+  },
   "onboarding": {
-    "title1": "WorldShot",
-    "body1": "معركة بالصور. اربح SKR. تنافس بالصور، صوّت كحكم، اربح المكافآت.",
-    "title2": "كيف تعمل",
-    "body2": "ربط المحفظة → دخول معركة (SOL أو SKR) → الحكم على صور الآخرين → ربح SKR.",
+    "title1": "Snap World",
+    "body1": "التقط صورتك. تواصل مع العالم من خلال صورتك.",
+    "title2": "Battle & Earn",
+    "body2": "ادخل المعارك واربح SKR. شارك بـ SOL أو Seeker Coin.",
+    "title3": "Judge to Win",
+    "body3": "كن حكماً وصوّت. اربح مكافآت SKR على كل تصويت للصور الرائعة.",
+    "judgeHint": "يتم تحديد نتائج المعارك بالتصويت في تبويب Judge في الوقت الفعلي.",
     "skip": "تخطي",
     "next": "التالي",
-    "getStarted": "ابدأ"
+    "getStarted": "ابدأ",
+    "connectWallet": "Connect Wallet"
   },
   "admin": {
     "title": "Syndicate HQ",

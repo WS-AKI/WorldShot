@@ -1,4 +1,14 @@
 {
+  "emptyState": {
+    "joinFirstBattle": "参加你的第一场对战！",
+    "joinFirstBattleSub": "胜利记录将显示在这里。",
+    "noBattlesYet": "暂无可裁判的对战",
+    "noBattlesYetSub": "试试练习模式或在 My Battle 中开始对战",
+    "connectToVote": "连接钱包以投票",
+    "connectToVoteSub": "连接后可看到可裁判的对战",
+    "noPrizeYet": "暂无赏金记录",
+    "noPrizeYetSub": "对战胜利将显示在这里"
+  },
   "common": {
     "cancel": "取消",
     "error": "错误",
@@ -16,12 +26,30 @@
     "reportFailed": "举报失败。",
     "networkError": "连接异常，请检查网络后重试。",
     "retry": "重试",
-    "offline": "您处于离线状态，请检查网络连接。"
+    "offline": "您处于离线状态，请检查网络连接。",
+    "tapToClose": "点击关闭"
+  },
+  "dailyBonus": {
+    "title": "每日奖励",
+    "message": "体力已恢复！幼体进化时间缩短"
+  },
+  "wallet": {
+    "errorTitle": "无法连接钱包",
+    "errorHint": "请打开 Phantom 等钱包应用并批准 WorldShot 的连接请求。",
+    "retryConnect": "重新连接"
+  },
+  "camera": {
+    "cancel": "取消",
+    "takePhoto": "拍照",
+    "permissionTitle": "相机权限",
+    "permissionMessage": "请允许访问相机以拍摄照片。",
+    "permissionButton": "允许"
   },
   "tabs": {
     "myBattle": "My Battle",
     "judge": "Judge",
     "profile": "Profile",
+    "summon": "Summon",
     "admin": "Admin"
   },
   "home": {
@@ -44,6 +72,7 @@
     "you": "你",
     "rival": "对手",
     "firstTo15": "先得 15 票者胜！",
+    "votesFromJudge": "来自 Judge 的实时投票",
     "sendingTx": "交易发送中…",
     "confirmInWallet": "请在钱包中确认",
     "readyToBattle": "准备对战？",
@@ -63,7 +92,9 @@
     "tierStreet": "STREET SNAP",
     "tierGallery": "ART GALLERY",
     "tierMuseum": "GRAND MUSEUM",
-    "practiceTrial": "不上链支付即可体验对战"
+    "practiceTrial": "不上链支付即可体验对战",
+    "battleConnectionLost": "连接异常，对战已结束。请在个人资料中查看结果。",
+    "resultSaveFailed": "无法保存结果，请稍后在个人资料中查看。"
   },
   "judge": {
     "voteToEarn": "投票赚 SKR",
@@ -147,6 +178,7 @@
     "joinTeamModal": "加入战队",
     "joinTeamSub": "输入要加入的战队 ID",
     "teamIdPlaceholder": "战队 ID (UUID)",
+    "enterTeamId": "请输入战队 ID。",
     "join": "加入",
     "joinDone": "已加入战队。",
     "joinFailed": "加入失败，请核对战队 ID。",
@@ -190,14 +222,21 @@
     "french": "Français",
     "korean": "한국어"
   },
+  "languageSelect": {
+    "title": "选择您的语言"
+  },
   "onboarding": {
-    "title1": "WorldShot",
-    "body1": "照片对战，赚取 SKR。用照片对战、作为评委投票、获得奖励。",
-    "title2": "如何玩",
-    "body2": "连接钱包 → 参加对战（SOL 或 SKR）→ 为他人照片投票 → 获得 SKR。",
+    "title1": "Snap World",
+    "body1": "拍下你的照片。用一张照片连接世界。",
+    "title2": "Battle & Earn",
+    "body2": "参加对战，赚取 SKR。使用 SOL 或 Seeker Coin 即可参与。",
+    "title3": "Judge to Win",
+    "body3": "成为评委并投票。每次为精彩照片投票都能获得 SKR 奖励。",
+    "judgeHint": "对战分数由 Judge 标签页的投票实时决定。",
     "skip": "跳过",
     "next": "下一步",
-    "getStarted": "开始"
+    "getStarted": "开始",
+    "connectWallet": "Connect Wallet"
   },
   "admin": {
     "title": "Syndicate HQ",

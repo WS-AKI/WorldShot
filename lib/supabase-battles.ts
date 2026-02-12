@@ -1,6 +1,7 @@
 /**
  * Supabase: バトルデータの挿入・更新
  */
+import { IS_DEMO_MODE } from '../src/config/gameConfig';
 import { supabase } from './supabase';
 
 export type BattleMode = 'STREET' | 'GALLERY' | 'WORLD';
@@ -35,6 +36,7 @@ export type BattleRow = {
  * バトル開始時に 1 件挿入
  * tier: 貢献度（street +10, gallery +100, premium +300）。DB に保存し将来の価格差にも利用可能。
  */
+/** 練習モード用: 即ジャッジに出す場合は status: 'active', tx_signature: 'demo-sig' */
 export async function insertBattle(params: {
   creator_address: string;
   mode: BattleMode;
@@ -42,25 +44,30 @@ export async function insertBattle(params: {
   photo_url: string;
   tx_signature: string | null;
   tier?: BattleTier;
+  /** 省略時は 'searching'。練習用は 'active' で即ジャッジ対象に */
+  status?: BattleStatus;
 }): Promise<{ id: string } | null> {
   const modeForDb = params.mode === 'WORLD' ? 'MUSEUM' : params.mode;
   const tier = params.tier ?? 'street';
+  const status = params.status ?? 'searching';
+  const creator = params.creator_address;
   const { data, error } = await supabase
     .from('battles')
     .insert({
-      creator_address: params.creator_address,
+      creator_address: creator,
+      user_address: creator,
       mode: modeForDb,
       amount_sol: params.amount_sol,
       photo_url: params.photo_url,
       tx_signature: params.tx_signature ?? null,
-      status: 'searching',
+      status,
       tier,
     })
     .select('id')
     .single();
 
   if (error) {
-    console.error('insertBattle error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('insertBattle error:', error);
     return null;
   }
   return data ? { id: data.id } : null;
@@ -87,12 +94,14 @@ export async function updateBattleResult(params: {
     .eq('id', params.battle_id);
 
   if (error) {
-    if (error.code === '23514') {
-      console.error(
-        'updateBattleResult: battles_status_check violated. Ensure DB allows status=completed. Run migration 013_fix_battles_status_check.sql'
-      );
-    } else {
-      console.error('updateBattleResult error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      if (error.code === '23514') {
+        console.error(
+          'updateBattleResult: battles_status_check violated. Ensure DB allows status=completed. Run migration 013_fix_battles_status_check.sql'
+        );
+      } else {
+        console.error('updateBattleResult error:', error);
+      }
     }
     return false;
   }
@@ -101,7 +110,7 @@ export async function updateBattleResult(params: {
 
 export type JudgePairItem = { id: string; photo_url: string };
 
-/** 投票一覧用: 他人の進行中バトル1件 */
+/** 投票一覧用: 他人の進行中バトル1件（tx_signature = 'demo-sig' は練習用） */
 export type BattleForVotingRow = {
   id: string;
   created_at: string;
@@ -110,49 +119,75 @@ export type BattleForVotingRow = {
   photo_url: string;
   status: string;
   player2_address?: string | null;
+  tx_signature?: string | null;
 };
 
 /**
  * 投票可能なバトル一覧を取得
- * - status が 'active' または 'searching'（match_making 相当）
- * - creator_address が自分ではない（自分のバトルには投票しない）
- * - 未投票フィルタは一旦なし（全件取得）
+ * 優先順: (1) 他の人の写真のみ (2) 他の人 + 練習 (3) 一人デモで自分作成分も含む
  */
 export async function getActiveBattlesForVoting(
   current_user_address: string
 ): Promise<BattleForVotingRow[]> {
   if (!current_user_address?.trim()) return [];
   const addr = current_user_address.trim();
+  const baseSelect = 'id, created_at, creator_address, mode, photo_url, status, player2_address, tx_signature';
+  const baseOpts = { status: ['active', 'searching'] as const, order: 'created_at' as const, limit: 50 };
+  const excludeSelf = !IS_DEMO_MODE;
 
-  const { data, error } = await supabase
+  // (1) 他の人の写真のみを最優先（審査員が他人の作品を審査できるように）
+  let baseQuery = supabase
     .from('battles')
-    .select('id, created_at, creator_address, mode, photo_url, status, player2_address')
-    .in('status', ['active', 'searching'])
+    .select(baseSelect)
+    .in('status', baseOpts.status)
     .eq('is_banned', false)
-    .neq('creator_address', addr)
-    .not('photo_url', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(50);
+    .not('photo_url', 'is', null);
 
-  if (error) {
-    if (error.code === '42703') {
-      const { data: minData, error: minError } = await supabase
+  if (excludeSelf) {
+    baseQuery = baseQuery.neq('creator_address', addr);
+  }
+
+  let res = await baseQuery.order(baseOpts.order, { ascending: false }).limit(baseOpts.limit);
+  if (!res.error && (res.data?.length ?? 0) > 0) return (res.data ?? []) as BattleForVotingRow[];
+
+  if (excludeSelf) {
+    // (2) 他の人 + 練習バトル（demo-sig）
+    const orFilter = `creator_address.neq.${addr},tx_signature.eq.demo-sig`;
+    res = await supabase
+      .from('battles')
+      .select(baseSelect)
+      .in('status', baseOpts.status)
+      .eq('is_banned', false)
+      .or(orFilter)
+      .not('photo_url', 'is', null)
+      .order(baseOpts.order, { ascending: false })
+      .limit(baseOpts.limit);
+    if (res.error?.code === '42703') {
+      const fb = await supabase
         .from('battles')
-        .select('id, created_at, creator_address, mode, photo_url, status')
-        .in('status', ['active', 'searching'])
-        .neq('creator_address', addr)
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (minError) {
-        console.error('getActiveBattlesForVoting error:', minError);
-        return [];
-      }
-      return (minData ?? []) as BattleForVotingRow[];
+        .select('id, created_at, creator_address, mode, photo_url, status, tx_signature')
+        .in('status', baseOpts.status)
+        .or(orFilter)
+        .order(baseOpts.order, { ascending: false })
+        .limit(baseOpts.limit);
+      if (!fb.error && (fb.data?.length ?? 0) > 0) return (fb.data ?? []) as BattleForVotingRow[];
     }
-    console.error('getActiveBattlesForVoting error:', error);
+    if (!res.error && (res.data?.length ?? 0) > 0) return (res.data ?? []) as BattleForVotingRow[];
+  }
+
+  // (3) 相手がいないとき: サーバー(DB)にあるバトルを全件取得して一覧に表示
+  const fromServerRes = await supabase
+    .from('battles')
+    .select(baseSelect)
+    .in('status', baseOpts.status)
+    .not('photo_url', 'is', null)
+    .order(baseOpts.order, { ascending: false })
+    .limit(baseOpts.limit);
+  if (fromServerRes.error) {
+    if (res.error && typeof __DEV__ !== 'undefined' && __DEV__) console.error('getActiveBattlesForVoting error:', res.error);
     return [];
   }
-  return (data ?? []) as BattleForVotingRow[];
+  return (fromServerRes.data ?? []) as BattleForVotingRow[];
 }
 
 /**
@@ -165,64 +200,110 @@ export async function getVotedBattleIds(voter_address: string): Promise<string[]
     .select('battle_id')
     .eq('voter_address', voter_address);
   if (error) {
-    console.error('getVotedBattleIds error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getVotedBattleIds error:', error);
     return [];
   }
   return (data ?? []).map((r: { battle_id: string }) => r.battle_id);
 }
 
 /**
- * ジャッジ用: status が active のバトルから「自分が未投票」のものを2件ランダムに取得
- * voter_address で votes に記録済みのバトルは除外。自分のバトル (creator_address) も除外。
+ * ジャッジ用: A vs B のペアを取得。
+ * (1) 他の人の写真を最優先 → (2) 他の人＋練習 → (3) 相手がいなければサーバー(DB)にある全バトルからランダムに2件取得。
  */
 export async function getBattlesForJudge(voter_address: string): Promise<{ a: JudgePairItem; b: JudgePairItem } | null> {
   if (!voter_address?.trim()) return null;
   const votedIds = await getVotedBattleIds(voter_address);
   const addr = voter_address.trim();
+  const votedSet = new Set(votedIds);
+  const excludeSelf = !IS_DEMO_MODE;
 
-  let data: { id: string; photo_url: string }[] | null = null;
-  let error: { code?: string } | null = null;
+  const toRows = (d: unknown[] | null) =>
+    ((d ?? []) as { id: string; photo_url: string }[]).filter((r) => !votedSet.has(r.id));
 
-  const res = await supabase
+  /** 未投票の行からランダムに2件選んでペアにする */
+  const pickPair = (rows: { id: string; photo_url: string }[]): { a: JudgePairItem; b: JudgePairItem } | null => {
+    if (rows.length < 2) return null;
+    const shuffled = [...rows].sort(() => Math.random() - 0.5);
+    const a = shuffled[0];
+    let b = shuffled[1];
+    if (a.id === b.id && rows.length > 2) b = shuffled[2];
+    return { a: { id: a.id, photo_url: a.photo_url }, b: { id: b.id, photo_url: b.photo_url } };
+  };
+
+  // (1) 他の人の写真のみを最優先（同時に審査している人がいれば他人の作品が選ばれる）
+  let query = supabase
     .from('battles')
     .select('id, photo_url')
-    .eq('status', 'active')
+    .in('status', ['active', 'searching'])
     .eq('is_banned', false)
-    .neq('creator_address', addr)
-    .not('photo_url', 'is', null)
-    .limit(50);
-  data = res.data;
-  error = res.error;
+    .not('photo_url', 'is', null);
 
-  if (error?.code === '42703') {
-    const fallback = await supabase
+  if (excludeSelf) {
+    query = query.neq('creator_address', addr);
+  }
+
+  let res = await query.limit(50);
+  if (!res.error) {
+    const rows = toRows(res.data);
+    const pair = pickPair(rows);
+    if (pair) return pair;
+  }
+
+  // (2) 他の人 + 練習バトル（デモモード時は自分のバトルも含む＝.or で絞らない）
+  if (excludeSelf) {
+    const orFilter = `creator_address.neq.${addr},tx_signature.eq.demo-sig`;
+    res = await supabase
       .from('battles')
       .select('id, photo_url')
-      .eq('status', 'active')
-      .neq('creator_address', addr)
+      .in('status', ['active', 'searching'])
+      .eq('is_banned', false)
+      .or(orFilter)
       .not('photo_url', 'is', null)
       .limit(50);
-    data = fallback.data;
-    error = fallback.error;
+  } else {
+    // デモモード: 自分の撮影（demo-sig-virtual-skr 等）もジャッジに出るように全件対象
+    res = await supabase
+      .from('battles')
+      .select('id, photo_url')
+      .in('status', ['active', 'searching'])
+      .eq('is_banned', false)
+      .not('photo_url', 'is', null)
+      .limit(50);
+  }
+  if (res.error?.code === '42703') {
+    const fb = await supabase
+      .from('battles')
+      .select('id, photo_url')
+      .in('status', ['active', 'searching'])
+      .not('photo_url', 'is', null)
+      .limit(50);
+    if (!fb.error) {
+      const rows = toRows(fb.data);
+      const pair = pickPair(rows);
+      if (pair) return pair;
+    }
+  }
+  if (!res.error) {
+    const rows = toRows(res.data);
+    const pair = pickPair(rows);
+    if (pair) return pair;
   }
 
-  if (error) {
-    console.error('getBattlesForJudge error:', error);
-    return null;
+  // (3) 相手がいないとき: サーバー(DB)にある active/searching のバトルをランダムに取得
+  const fromServerRes = await supabase
+    .from('battles')
+    .select('id, photo_url')
+    .in('status', ['active', 'searching'])
+    .not('photo_url', 'is', null)
+    .limit(50);
+  if (!fromServerRes.error) {
+    const rows = toRows(fromServerRes.data);
+    const pair = pickPair(rows);
+    if (pair) return pair;
   }
 
-  const votedSet = new Set(votedIds);
-  const rows = ((data ?? []) as { id: string; photo_url: string }[]).filter((r) => !votedSet.has(r.id));
-
-  if (rows.length < 2) return null;
-
-  const shuffled = [...rows].sort(() => Math.random() - 0.5);
-  const a = shuffled[0];
-  let b = shuffled[1];
-  if (a.id === b.id && rows.length > 2) {
-    b = shuffled[2];
-  }
-  return { a: { id: a.id, photo_url: a.photo_url }, b: { id: b.id, photo_url: b.photo_url } };
+  if (res.error && typeof __DEV__ !== 'undefined' && __DEV__) console.error('getBattlesForJudge error:', res.error);
+  return null;
 }
 
 /**
@@ -237,14 +318,16 @@ export async function getJudgePairIncluding(
   const addr = voter_address.trim();
   const votedIds = await getVotedBattleIds(voter_address);
   if (votedIds.includes(battle_id)) return null;
+  const excludeSelf = !IS_DEMO_MODE;
 
-  let battleData: { id: string; photo_url: string; creator_address?: string } | null = null;
+  type BattleSelect = { id: string; photo_url: string; creator_address?: string; tx_signature?: string | null };
+  let battleData: BattleSelect | null = null;
   let battleError: { code?: string } | null = null;
   const battleRes = await supabase
     .from('battles')
-    .select('id, photo_url, creator_address')
+    .select('id, photo_url, creator_address, tx_signature')
     .eq('id', battle_id)
-    .eq('status', 'active')
+    .in('status', ['active', 'searching'])
     .eq('is_banned', false)
     .not('photo_url', 'is', null)
     .maybeSingle();
@@ -254,9 +337,9 @@ export async function getJudgePairIncluding(
   if (battleError?.code === '42703') {
     const fallback = await supabase
       .from('battles')
-      .select('id, photo_url, creator_address')
+      .select('id, photo_url, creator_address, tx_signature')
       .eq('id', battle_id)
-      .eq('status', 'active')
+      .in('status', ['active', 'searching'])
       .not('photo_url', 'is', null)
       .maybeSingle();
     battleData = fallback.data;
@@ -264,30 +347,46 @@ export async function getJudgePairIncluding(
   }
 
   if (battleError || !battleData) return null;
-  if ((battleData as { creator_address?: string }).creator_address === addr) return null;
+  const isPractice = battleData.tx_signature === 'demo-sig';
+  // デモモード以外では、自分のバトルには投票させない
+  if (excludeSelf && !isPractice && battleData.creator_address === addr) return null;
   const selected = { id: battleData.id, photo_url: battleData.photo_url };
 
+  // B 候補: デモモード時は自分のバトル以外の全バトルから選ぶ（.or で demo-sig だけにしない）
   let others: { id: string; photo_url: string }[] | null = null;
   let othersError: { code?: string } | null = null;
-  const othersRes = await supabase
-    .from('battles')
-    .select('id, photo_url')
-    .eq('status', 'active')
-    .eq('is_banned', false)
-    .neq('id', battle_id)
-    .neq('creator_address', addr)
-    .not('photo_url', 'is', null)
-    .limit(30);
-  others = othersRes.data;
-  othersError = othersRes.error;
+  if (excludeSelf) {
+    const orFilter = `creator_address.neq.${addr},tx_signature.eq.demo-sig`;
+    const othersRes = await supabase
+      .from('battles')
+      .select('id, photo_url')
+      .in('status', ['active', 'searching'])
+      .eq('is_banned', false)
+      .neq('id', battle_id)
+      .or(orFilter)
+      .not('photo_url', 'is', null)
+      .limit(30);
+    others = othersRes.data;
+    othersError = othersRes.error;
+  } else {
+    const othersRes = await supabase
+      .from('battles')
+      .select('id, photo_url')
+      .in('status', ['active', 'searching'])
+      .eq('is_banned', false)
+      .neq('id', battle_id)
+      .not('photo_url', 'is', null)
+      .limit(30);
+    others = othersRes.data;
+    othersError = othersRes.error;
+  }
 
   if (othersError?.code === '42703') {
     const fallback = await supabase
       .from('battles')
       .select('id, photo_url')
-      .eq('status', 'active')
+      .in('status', ['active', 'searching'])
       .neq('id', battle_id)
-      .neq('creator_address', addr)
       .not('photo_url', 'is', null)
       .limit(30);
     others = fallback.data;
@@ -320,9 +419,9 @@ export async function recordVote(
 
   if (insertError) {
     if (insertError.code === '23505') {
-      console.warn('recordVote: duplicate vote ignored', battle_id, voter_address);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('recordVote: duplicate vote ignored', battle_id, voter_address);
     } else {
-      console.error('recordVote error:', insertError);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('recordVote error:', insertError);
     }
     return false;
   }
@@ -346,7 +445,7 @@ export async function markSearchingExpiredAfter24h(): Promise<number> {
     .select('id');
 
   if (error) {
-    console.error('markSearchingExpiredAfter24h error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('markSearchingExpiredAfter24h error:', error);
     return 0;
   }
   return Array.isArray(data) ? data.length : 0;
@@ -373,10 +472,11 @@ export async function getMySearchingBattles(creator_address: string): Promise<Se
     .select('id, created_at, creator_address, mode, amount_sol, photo_url, status')
     .eq('creator_address', addr)
     .eq('status', 'searching')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(50);
 
   if (error) {
-    console.error('getMySearchingBattles error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getMySearchingBattles error:', error);
     return [];
   }
   return (data ?? []) as SearchingBattleRow[];
@@ -393,7 +493,7 @@ export async function cancelBattle(battle_id: string): Promise<boolean> {
     .eq('id', battle_id);
 
   if (error) {
-    console.error('cancelBattle error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('cancelBattle error:', error);
     return false;
   }
   return true;
@@ -401,7 +501,62 @@ export async function cancelBattle(battle_id: string): Promise<boolean> {
 
 /** Bot 用の固定アドレス・写真（Fill with Bot 用） */
 export const BOT_OPPONENT_ADDRESS = 'WorldShot_Bot_Opponent_Address_000000000000';
-const BOT_PHOTO_URL = 'https://picsum.photos/600/600?random=bot';
+/** Bot 対戦時の相手写真URL（UI表示用に export） */
+export const BOT_OPPONENT_PHOTO_URL = 'https://picsum.photos/600/600?random=bot';
+const BOT_PHOTO_URL = BOT_OPPONENT_PHOTO_URL;
+
+/**
+ * マッチング用: 他ユーザーの status='searching' バトルを1件取得（同一モード優先）
+ * 見つかればリアル対戦に使用し、見つからなければ Bot フォールバック用
+ */
+export async function getOneSearchingBattleForMatchmaking(
+  excludeCreatorAddress: string,
+  mode: BattleMode
+): Promise<SearchingBattleRow | null> {
+  if (!excludeCreatorAddress?.trim()) return null;
+  const modeForDb = mode === 'WORLD' ? 'MUSEUM' : mode;
+  const { data, error } = await supabase
+    .from('battles')
+    .select('id, created_at, creator_address, mode, amount_sol, photo_url, status')
+    .eq('status', 'searching')
+    .eq('mode', modeForDb)
+    .neq('creator_address', excludeCreatorAddress.trim())
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('getOneSearchingBattleForMatchmaking error:', error);
+    return null;
+  }
+  return (data ?? null) as SearchingBattleRow | null;
+}
+
+/**
+ * 指定バトルに player2 を設定し status を active にする（リアルマッチング用）
+ */
+export async function updateBattleWithPlayer2(
+  battleId: string,
+  player2_address: string,
+  player2_photo_url: string
+): Promise<boolean> {
+  if (!battleId?.trim() || !player2_address?.trim() || !player2_photo_url?.trim()) return false;
+  const { error } = await supabase
+    .from('battles')
+    .update({
+      player2_address: player2_address.trim(),
+      player2_photo_url: player2_photo_url.trim(),
+      status: 'active',
+    })
+    .eq('id', battleId)
+    .eq('status', 'searching');
+
+  if (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('updateBattleWithPlayer2 error:', error);
+    return false;
+  }
+  return true;
+}
 
 /**
  * 指定バトルに Bot を対戦相手として参加させ、status を active にする
@@ -428,12 +583,12 @@ export async function fillBattleWithBot(battle_id: string): Promise<{ ok: boolea
           .eq('id', battle_id)
           .eq('status', 'searching');
         if (err2) {
-          console.error('fillBattleWithBot error:', err2);
+          if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('fillBattleWithBot error:', err2);
           return { ok: false, message: err2.message };
         }
         return { ok: true, message: 'Bot joined. Battle is now active.' };
       }
-      console.error('fillBattleWithBot error:', error);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('fillBattleWithBot error:', error);
       return { ok: false, message: error.message };
     }
     return { ok: true, message: 'Bot joined. Battle is now active.' };
@@ -443,9 +598,13 @@ export async function fillBattleWithBot(battle_id: string): Promise<{ ok: boolea
   }
 }
 
+/** 1回の checkExpiredBattles で取得・更新する最大件数（無料枠サーバー負荷対策） */
+const CHECK_EXPIRED_BATCH_LIMIT = 50;
+
 /**
  * 1時間経過した searching/active バトルを終了扱いにする（投票数で勝敗、同点はランダム）
- * アプリ起動時や Battle/Judge 画面ロード時に呼ぶ
+ * アプリ起動時や Battle/Judge 画面ロード時に呼ぶ。
+ * 無料サーバー対策: 取得・更新とも上限あり（複数回の起動で徐々に消化される）
  */
 export async function checkExpiredBattles(): Promise<number> {
   const oneHourAgo = new Date(Date.now() - ONE_HOUR_MS).toISOString();
@@ -454,10 +613,12 @@ export async function checkExpiredBattles(): Promise<number> {
     .from('battles')
     .select('id, my_votes, opp_votes')
     .in('status', ['searching', 'active'])
-    .lt('created_at', oneHourAgo);
+    .lt('created_at', oneHourAgo)
+    .order('created_at', { ascending: true })
+    .limit(CHECK_EXPIRED_BATCH_LIMIT);
 
   if (fetchError) {
-    console.error('checkExpiredBattles fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('checkExpiredBattles fetch error:', fetchError);
     return 0;
   }
 
@@ -490,18 +651,19 @@ export async function getMyActiveBattles(creator_address: string): Promise<Battl
   if (!creator_address?.trim()) return [];
   const addr = creator_address.trim();
   
-  // まず必須カラムのみで検索（player2_addressがない可能性を考慮）
+  // まず必須カラムのみで検索（player2_addressがない可能性を考慮）。無料枠対策で limit
   const { data, error } = await supabase
     .from('battles')
     .select('id, created_at, creator_address, mode, photo_url, status')
     .eq('creator_address', addr)
     .in('status', ['searching', 'active'])
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(50);
 
   if (error) {
     // カラムが存在しないエラーの場合、さらに単純化
     if (error.code === '42703') {
-      console.warn('getMyActiveBattles: column not found, trying minimal query');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('getMyActiveBattles: column not found, trying minimal query');
       const { data: minData, error: minError } = await supabase
         .from('battles')
         .select('id, created_at, mode, photo_url, status')
@@ -509,12 +671,12 @@ export async function getMyActiveBattles(creator_address: string): Promise<Battl
         .limit(10);
       
       if (minError) {
-        console.error('getMyActiveBattles minimal query error:', minError);
+        if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getMyActiveBattles minimal query error:', minError);
         return [];
       }
       return (minData ?? []) as BattleRow[];
     }
-    console.error('getMyActiveBattles error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getMyActiveBattles error:', error);
     return [];
   }
   return (data ?? []) as BattleRow[];
@@ -538,10 +700,63 @@ export async function forceEndBattleDemo(battle_id: string): Promise<boolean> {
     .eq('id', battle_id);
 
   if (error) {
-    console.error('forceEndBattleDemo error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('forceEndBattleDemo error:', error);
     return false;
   }
   return true;
+}
+
+/**
+ * デバッグ用：進行中バトルを強制決着させる。
+ * result に応じて my_votes=15/opp_votes=14 (WIN) または 14/15 (LOSE) にし、status を 'completed' に更新。
+ */
+export async function debugForceBattleResult(
+  battleId: string,
+  result: 'WIN' | 'LOSE'
+): Promise<boolean> {
+  if (!battleId?.trim()) return false;
+  const myVotes = result === 'WIN' ? 15 : 14;
+  const oppVotes = result === 'WIN' ? 14 : 15;
+  const { error } = await supabase
+    .from('battles')
+    .update({
+      status: 'completed',
+      result,
+      my_votes: myVotes,
+      opp_votes: oppVotes,
+    })
+    .eq('id', battleId);
+
+  if (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('debugForceBattleResult error:', error);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 指定バトルの状態を取得（ホームのフォーカス時チェック用）
+ */
+export async function getBattleStatus(battleId: string): Promise<{
+  status: string;
+  result: 'WIN' | 'LOSE' | null;
+  my_votes: number;
+  opp_votes: number;
+} | null> {
+  if (!battleId?.trim()) return null;
+  const { data, error } = await supabase
+    .from('battles')
+    .select('status, result, my_votes, opp_votes')
+    .eq('id', battleId)
+    .single();
+
+  if (error || !data) return null;
+  return {
+    status: (data as { status: string }).status,
+    result: (data as { result: 'WIN' | 'LOSE' | null }).result,
+    my_votes: (data as { my_votes: number }).my_votes ?? 0,
+    opp_votes: (data as { opp_votes: number }).opp_votes ?? 0,
+  };
 }
 
 /**
@@ -558,7 +773,7 @@ export async function incrementBattleVote(
     .single();
 
   if (fetchError || !row) {
-    console.error('incrementBattleVote fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementBattleVote fetch error:', fetchError);
     return false;
   }
 
@@ -571,7 +786,7 @@ export async function incrementBattleVote(
     .eq('id', battle_id);
 
   if (updateError) {
-    console.error('incrementBattleVote update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementBattleVote update error:', updateError);
     return false;
   }
   return true;
@@ -598,7 +813,7 @@ export async function recordReport(
   if (insertError) {
     if (insertError.code === '23505') return { ok: false, alreadyReported: true };
     if (insertError.code === '42703') return { ok: false };
-    console.error('recordReport insert error:', insertError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('recordReport insert error:', insertError);
     return { ok: false };
   }
 
@@ -622,13 +837,13 @@ export async function recordReport(
 
   if (updateError) {
     if (updateError.code === '42703') return { ok: true };
-    console.error('recordReport update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('recordReport update error:', updateError);
     return { ok: false };
   }
   return { ok: true };
 }
 
-/** 管理者用: Active なバトル一覧（Inject Dummy Votes 用） */
+/** 管理者用: Active なバトル一覧（デモ投票注入用） */
 export type AdminBattleRow = { id: string; status: string; mode?: string; created_at: string; my_votes?: number; opp_votes?: number };
 
 export async function getActiveBattlesForAdmin(): Promise<AdminBattleRow[]> {
@@ -640,7 +855,7 @@ export async function getActiveBattlesForAdmin(): Promise<AdminBattleRow[]> {
     .limit(50);
 
   if (error) {
-    console.error('getActiveBattlesForAdmin error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getActiveBattlesForAdmin error:', error);
     return [];
   }
   return (data ?? []) as AdminBattleRow[];
@@ -671,20 +886,20 @@ export async function injectDummyVotesToPair(battle_id_a: string): Promise<{ ok:
   const { error: insertError } = await supabase.from('votes').insert(votesToInsert);
   if (insertError) {
     if (insertError.code === '23505') return { ok: false, message: 'Already injected (duplicate)' };
-    console.error('injectDummyVotesToPair insert error:', insertError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('injectDummyVotesToPair insert error:', insertError);
     return { ok: false, message: insertError.message };
   }
 
   const { error: updateA } = await supabase.from('battles').update({ my_votes: 7 }).eq('id', battle_id_a);
   const { error: updateB } = await supabase.from('battles').update({ my_votes: 7 }).eq('id', battle_id_b);
   if (updateA || updateB) {
-    console.error('injectDummyVotesToPair update error:', updateA || updateB);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('injectDummyVotesToPair update error:', updateA || updateB);
     return { ok: false, message: 'Votes inserted but battle update failed' };
   }
   return { ok: true, message: '14 votes (7-7) injected. Cast 15th vote on Judge to resolve.' };
 }
 
-/** Picsum / Unsplash ベースのダミー画像URL（管理者用 Generate Dummy Battles） */
+/** 管理者用デモバトル生成時のサンプル画像URL（Picsum / Unsplash） */
 const DEFAULT_DUMMY_PHOTO_URLS = [
   'https://images.unsplash.com/photo-1514525253440-b393452e8d26?w=800&q=80', // street snap
   'https://images.unsplash.com/photo-1542051841857-5f90071e7989?w=800&q=80', // neon city
@@ -809,9 +1024,9 @@ export async function generateDummyBattles(count: number = 5): Promise<{ ok: boo
     .select('id');
 
   if (error) {
-    console.error('generateDummyBattles error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('generateDummyBattles error:', error);
     return { ok: false, message: error.message, inserted: 0 };
   }
   const inserted = Array.isArray(data) ? data.length : 0;
-  return { ok: true, message: `${inserted} dummy battles created. Check Judge tab.`, inserted };
+  return { ok: true, message: `${inserted} demo battles created. Check Judge tab.`, inserted };
 }

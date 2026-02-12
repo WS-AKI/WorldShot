@@ -8,7 +8,13 @@ export type SolanaNetwork = 'mainnet-beta' | 'devnet';
 
 // 公式 RPC は 429 が出やすいため、未設定時は Ankr のパブリック RPC を使用（レート制限が緩い）
 const DEFAULT_MAINNET_RPC = 'https://rpc.ankr.com/solana';
-const DEFAULT_DEVNET_RPC = 'https://rpc.ankr.com/solana_devnet';
+
+/** Devnet 用 RPC フォールバック（先頭から順に試す。Network request failed 時に次へ切り替え） */
+const DEVNET_RPC_FALLBACKS = [
+  'https://api.devnet.solana.com',
+  'https://rpc.ankr.com/solana_devnet',
+];
+let devnetFallbackIndex = 0;
 
 function getEnvRpc(network: SolanaNetwork): string | undefined {
   if (typeof globalThis !== 'undefined' && 'expo' in (globalThis as object)) {
@@ -26,9 +32,27 @@ function getEnvRpc(network: SolanaNetwork): string | undefined {
 }
 
 export function getRpcEndpoint(network: SolanaNetwork): string {
+  if (network === 'devnet') {
+    const envUrl = getEnvRpc(network);
+    if (envUrl?.trim()) return envUrl.trim();
+    return DEVNET_RPC_FALLBACKS[devnetFallbackIndex] ?? DEVNET_RPC_FALLBACKS[0];
+  }
   const url = getEnvRpc(network);
   if (url?.trim()) return url.trim();
-  return network === 'mainnet-beta' ? DEFAULT_MAINNET_RPC : DEFAULT_DEVNET_RPC;
+  return DEFAULT_MAINNET_RPC;
+}
+
+/**
+ * Devnet 接続失敗時に呼ぶ。キャッシュを破棄し、次のフォールバック RPC に切り替える。
+ * 次回 getConnection() で新しい URL が使われる。
+ */
+export function clearDevnetConnectionAndAdvanceFallback(): void {
+  connectionCache.devnet = null;
+  const next = (devnetFallbackIndex + 1) % DEVNET_RPC_FALLBACKS.length;
+  devnetFallbackIndex = next;
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.log('[solana-rpc] devnet fallback to index', next, DEVNET_RPC_FALLBACKS[next]);
+  }
 }
 
 // モジュール内で現在のネットワークと Connection キャッシュを保持
@@ -41,7 +65,7 @@ const connectionCache: { mainnet: Connection | null; devnet: Connection | null }
 export function setSolanaNetwork(network: SolanaNetwork): void {
   if (currentNetwork === network) return;
   currentNetwork = network;
-  console.log('[solana-rpc] network set to', network, getRpcEndpoint(network));
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.log('[solana-rpc] network set to', network, getRpcEndpoint(network));
 }
 
 export function getSolanaNetwork(): SolanaNetwork {

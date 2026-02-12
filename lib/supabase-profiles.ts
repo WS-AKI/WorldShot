@@ -16,6 +16,8 @@ export type ProfileRow = {
   skr: number;
   stamina?: number;
   team_contribution?: number;
+  /** ログインボーナス最終受け取り日 (YYYY-MM-DD) */
+  last_daily_bonus_claimed_at?: string | null;
 };
 
 export type TeamRow = {
@@ -37,7 +39,7 @@ export async function getProfile(wallet_address: string): Promise<ProfileRow | n
     .maybeSingle();
 
   if (error) {
-    console.error('getProfile error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getProfile error:', error);
     return null;
   }
   return data as ProfileRow | null;
@@ -66,7 +68,7 @@ export async function upsertProfile(params: {
     { onConflict: 'wallet_address' }
   );
   if (error) {
-    console.error('upsertProfile error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('upsertProfile error:', error);
     return false;
   }
   return true;
@@ -86,7 +88,7 @@ export async function getTeam(team_id: string | null | undefined): Promise<TeamR
     .eq('id', tid)
     .maybeSingle();
   if (error) {
-    console.error('getTeam error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getTeam error:', error);
     return null;
   }
   return data as TeamRow | null;
@@ -105,7 +107,7 @@ export async function getTeamMemberCount(team_id: string | null | undefined): Pr
     .select('*', { count: 'exact', head: true })
     .eq('team_id', tid);
   if (error) {
-    console.error('getTeamMemberCount error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getTeamMemberCount error:', error);
     return 0;
   }
   return count ?? 0;
@@ -119,11 +121,11 @@ export async function createTeam(name: string, leader_address: string): Promise<
   const trimmedAddress = leader_address?.trim();
   
   if (!trimmedName) {
-    console.error('createTeam: team name is empty');
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('createTeam: team name is empty');
     return null;
   }
   if (!trimmedAddress) {
-    console.error('createTeam: leader_address is empty');
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('createTeam: leader_address is empty');
     return null;
   }
   
@@ -133,7 +135,7 @@ export async function createTeam(name: string, leader_address: string): Promise<
     .select('id')
     .single();
   if (error) {
-    console.error('createTeam error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('createTeam error:', error);
     return null;
   }
   return data ? { id: data.id } : null;
@@ -148,7 +150,7 @@ export async function createTeamAndJoinLeader(name: string, leader_address: stri
   if (!res?.id) return null;
   const joined = await joinTeam(leader_address, res.id);
   if (!joined) {
-    console.error('createTeamAndJoinLeader: team created but leader join failed', res.id);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('createTeamAndJoinLeader: team created but leader join failed', res.id);
     return null;
   }
   return res;
@@ -165,7 +167,7 @@ export async function leaveTeam(wallet_address: string): Promise<boolean> {
     .update({ team_id: null })
     .eq('wallet_address', addr);
   if (error) {
-    console.error('leaveTeam error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('leaveTeam error:', error);
     return false;
   }
   return true;
@@ -181,7 +183,7 @@ export async function getTeamsList(): Promise<{ id: string; name: string; create
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) {
-    console.error('getTeamsList error:', error);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('getTeamsList error:', error);
     return [];
   }
   return (data ?? []) as { id: string; name: string; created_at: string }[];
@@ -206,7 +208,7 @@ export async function incrementTeamScore(
     .maybeSingle();
   if (fetchError) {
     if (fetchError.code === '42703') return true;
-    console.error('incrementTeamScore fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementTeamScore fetch error:', fetchError);
     return false;
   }
   if (!row) return true;
@@ -217,7 +219,7 @@ export async function incrementTeamScore(
     .eq('id', tid);
   if (updateError) {
     if (updateError.code === '42703') return true;
-    console.error('incrementTeamScore update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementTeamScore update error:', updateError);
     return false;
   }
   return true;
@@ -231,7 +233,7 @@ export async function joinTeam(wallet_address: string, team_id: string): Promise
   const tid = typeof team_id === 'string' ? team_id.trim() : team_id;
   
   if (!addr || !tid) {
-    console.error('joinTeam: invalid wallet_address or team_id');
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('joinTeam: invalid wallet_address or team_id');
     return false;
   }
   
@@ -242,7 +244,7 @@ export async function joinTeam(wallet_address: string, team_id: string): Promise
       .update({ team_id: tid })
       .eq('wallet_address', addr);
     if (error) {
-      console.error('joinTeam update error:', error);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('joinTeam update error:', error);
       return false;
     }
     return true;
@@ -268,7 +270,7 @@ export async function incrementProfileSkr(wallet_address: string, amount: number
     if (fetchError.code === '42703') {
       return true;
     }
-    console.error('incrementProfileSkr fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementProfileSkr fetch error:', fetchError);
     return false;
   }
   if (!row) return true;
@@ -285,10 +287,56 @@ export async function incrementProfileSkr(wallet_address: string, amount: number
     if (updateError.code === '42703') {
       return true;
     }
-    console.error('incrementProfileSkr update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementProfileSkr update error:', updateError);
     return false;
   }
   return true;
+}
+
+/**
+ * 指定ウォレットのプロフィールの skr を減算（ガチャ等の消費用）
+ * 残高不足の場合は false。プロフィールが無い場合はスキップして true。
+ */
+export async function decrementProfileSkr(wallet_address: string, amount: number): Promise<boolean> {
+  const addr = wallet_address?.trim();
+  if (!addr || amount <= 0) return false;
+
+  const { data: row, error: fetchError } = await supabase
+    .from('profiles')
+    .select('skr')
+    .eq('wallet_address', addr)
+    .maybeSingle();
+
+  if (fetchError) {
+    if (fetchError.code === '42703') return true;
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('decrementProfileSkr fetch error:', fetchError);
+    return false;
+  }
+  if (!row) return true;
+
+  const currentSkr = typeof (row as ProfileRow).skr === 'number' ? (row as ProfileRow).skr : 0;
+  if (currentSkr < amount) return false;
+
+  const newSkr = currentSkr - amount;
+  const { error: updateError } = await supabase
+    .from('profiles')
+    .update({ skr: newSkr })
+    .eq('wallet_address', addr);
+
+  if (updateError) {
+    if (updateError.code === '42703') return true;
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('decrementProfileSkr update error:', updateError);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * デバッグ用：指定ウォレットの profiles.skr を指定額だけ加算する。
+ * 有料ガチャのテスト用。
+ */
+export async function debugAddSkr(wallet_address: string, amount: number): Promise<boolean> {
+  return incrementProfileSkr(wallet_address, amount);
 }
 
 /**
@@ -310,7 +358,7 @@ export async function incrementProfileTeamContribution(
 
   if (fetchError) {
     if (fetchError.code === '42703') return true;
-    console.error('incrementProfileTeamContribution fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementProfileTeamContribution fetch error:', fetchError);
     return false;
   }
   if (!row) return true;
@@ -328,7 +376,7 @@ export async function incrementProfileTeamContribution(
 
   if (updateError) {
     if (updateError.code === '42703') return true;
-    console.error('incrementProfileTeamContribution update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('incrementProfileTeamContribution update error:', updateError);
     return false;
   }
   return true;
@@ -346,7 +394,7 @@ export async function consumeStamina(wallet_address: string): Promise<{ ok: bool
     .maybeSingle();
 
   if (fetchError) {
-    console.error('consumeStamina fetch error:', fetchError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('consumeStamina fetch error:', fetchError);
     return { ok: false, remaining: 0 };
   }
   const current = typeof (row as { stamina?: number } | null)?.stamina === 'number' ? (row as { stamina: number }).stamina : 25;
@@ -359,8 +407,64 @@ export async function consumeStamina(wallet_address: string): Promise<{ ok: bool
     .eq('wallet_address', addr);
 
   if (updateError) {
-    console.error('consumeStamina update error:', updateError);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('consumeStamina update error:', updateError);
     return { ok: false, remaining: current };
   }
   return { ok: true, remaining };
+}
+
+const STAMINA_MAX = 25;
+const DAILY_BONUS_STAMINA = 25;
+const DAILY_BONUS_EVOLUTION_REDUCTION_MINUTES = 30;
+
+/**
+ * ログインボーナス: 1日1回まで。スタミナ全回復＋BABYモンスターの進化時間を短縮。
+ * @returns { claimed: true, stamina: 25 } 受け取った場合。すでに受け取り済みなら { claimed: false }
+ */
+export async function claimDailyBonus(wallet_address: string): Promise<{
+  claimed: boolean;
+  stamina?: number;
+}> {
+  const addr = wallet_address?.trim();
+  if (!addr) return { claimed: false };
+
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD UTC
+
+  const { data: row, error: fetchError } = await supabase
+    .from('profiles')
+    .select('stamina, last_daily_bonus_claimed_at')
+    .eq('wallet_address', addr)
+    .maybeSingle();
+
+  if (fetchError || !row) return { claimed: false };
+  const lastClaimed = (row as { last_daily_bonus_claimed_at?: string | null }).last_daily_bonus_claimed_at;
+  if (lastClaimed === today) return { claimed: false };
+
+  const { error: updateError } = await supabase
+    .from('profiles')
+    .update({
+      stamina: DAILY_BONUS_STAMINA,
+      last_daily_bonus_claimed_at: today,
+    })
+    .eq('wallet_address', addr);
+
+  if (updateError) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('claimDailyBonus profile update error:', updateError);
+    return { claimed: false };
+  }
+
+  // BABY モンスターの進化時間を短縮（卵の孵化時間＝進化待ち時間の短縮）
+  const { data: babies } = await supabase
+    .from('monsters')
+    .select('id, time_reduction_minutes')
+    .eq('owner_wallet', addr)
+    .eq('status', 'BABY');
+
+  const list = (babies ?? []) as { id: string; time_reduction_minutes?: number | null }[];
+  for (const b of list) {
+    const next = (b.time_reduction_minutes ?? 0) + DAILY_BONUS_EVOLUTION_REDUCTION_MINUTES;
+    await supabase.from('monsters').update({ time_reduction_minutes: next }).eq('id', b.id);
+  }
+
+  return { claimed: true, stamina: DAILY_BONUS_STAMINA };
 }

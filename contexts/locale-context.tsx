@@ -19,6 +19,9 @@ type LocaleContextType = {
   locale: LocaleCode;
   setLocale: (code: LocaleCode) => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
+  /** 初回起動で未設定のとき false。言語選択後に true */
+  hasSavedLocale: boolean;
+  ready: boolean;
 };
 
 const LocaleContext = createContext<LocaleContextType | null>(null);
@@ -41,6 +44,7 @@ function interpolate(str: string, params?: Record<string, string | number>): str
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<LocaleCode>('en');
   const [ready, setReady] = useState(false);
+  const [hasSavedLocale, setHasSavedLocale] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +54,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
         const saved = await AsyncStorage.getItem(LOCALE_STORAGE_KEY);
         if (!cancelled && saved && (saved in messages)) {
           setLocaleState(saved as LocaleCode);
+          setHasSavedLocale(true);
         }
       } catch {
         // AsyncStorage not available or not installed — keep default
@@ -61,6 +66,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
   const setLocale = useCallback(async (code: LocaleCode) => {
     setLocaleState(code);
+    setHasSavedLocale(true);
     try {
       const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
       await AsyncStorage.setItem(LOCALE_STORAGE_KEY, code);
@@ -82,7 +88,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <LocaleContext.Provider value={{ locale, setLocale, t }}>
+    <LocaleContext.Provider value={{ locale, setLocale, t, hasSavedLocale, ready }}>
       {children}
     </LocaleContext.Provider>
   );

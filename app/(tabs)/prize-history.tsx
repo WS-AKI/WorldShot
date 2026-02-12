@@ -1,34 +1,32 @@
 import React from 'react';
 import { StyleSheet, Text, View, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { usePrizeHistory } from '@/contexts/prize-history-context';
-
-const COLORS = {
-  bg: '#050508',
-  cardBg: '#12121a',
-  primary: '#00f3ff',
-  secondary: '#ff0055',
-  success: '#00ff9d',
-  text: '#ffffff',
-  textDim: '#889bb5',
-  border: '#2a2a35',
-};
+import { useLocale } from '@/contexts/locale-context';
+import { EmptyState } from '@/components/EmptyState';
+import { COLORS } from '@/constants/design';
 
 export default function PrizeHistoryScreen() {
+  const router = useRouter();
+  const { t } = useLocale();
   const { prizeHistory } = usePrizeHistory();
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>賞金履歴</Text>
-        <Text style={styles.subtitle}>過去のバトルで獲得した SOL / SKR</Text>
+        <Text style={styles.title}>Prize History</Text>
+        <Text style={styles.subtitle}>SOL / SKR earned from past battles</Text>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         {prizeHistory.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>まだ賞金履歴がありません</Text>
-            <Text style={styles.emptySub}>バトルで勝利するとここに表示されます</Text>
-          </View>
+          <EmptyState
+            icon="🏆"
+            title={t('emptyState.noPrizeYet')}
+            subtitle={t('emptyState.noPrizeYetSub')}
+            actionLabel={t('emptyState.joinFirstBattle')}
+            onAction={() => router.push('/(tabs)')}
+          />
         ) : (
           prizeHistory.map((log, i) => (
             <View key={i} style={styles.card}>
@@ -54,10 +52,7 @@ const styles = StyleSheet.create({
   title: { color: COLORS.text, fontSize: 24, fontWeight: '900' },
   subtitle: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
   scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 100 },
-  empty: { padding: 40, alignItems: 'center' },
-  emptyText: { color: COLORS.textDim, fontSize: 16 },
-  emptySub: { color: COLORS.textDim, fontSize: 12, marginTop: 8 },
+  scrollContent: { flexGrow: 1, padding: 16, paddingBottom: 100 },
   card: {
     flexDirection: 'row',
     justifyContent: 'space-between',

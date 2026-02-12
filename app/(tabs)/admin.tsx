@@ -5,7 +5,6 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  Switch,
   ActivityIndicator,
   Alert,
   TextInput,
@@ -16,8 +15,14 @@ import { useSystemSettings } from '@/contexts/system-settings-context';
 import { useWallet } from '@/contexts/wallet-context';
 import { useLocale } from '@/contexts/locale-context';
 import { getAdminStats, type AdminStatsRow } from '@/lib/supabase-admin';
-import { getActiveBattlesForAdmin, type AdminBattleRow } from '@/lib/supabase-battles';
+import { getActiveBattlesForAdmin, getMyActiveBattles, debugForceBattleResult, type AdminBattleRow } from '@/lib/supabase-battles';
 import { transferSkrToAddress } from '@/lib/solana-mwa';
+import { GAME_SETTINGS, IS_DEMO_MODE } from '@/src/config/gameConfig';
+import { debugResetAccount, debugForceEvolve, getMyMonsters } from '@/lib/supabase-monsters';
+import { decrementProfileSkr } from '@/lib/supabase-profiles';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { NeonButton } from '@/components/ui/NeonButton';
+import { useToast } from '@/components/ui/Toast';
 
 const COLORS = {
   bg: '#050508',
@@ -33,8 +38,9 @@ const COLORS = {
 
 export default function AdminScreen() {
   const { t } = useLocale();
-  const { isMaintenanceMode, setMaintenanceMode, loading: settingsLoading } = useSystemSettings();
-  const { walletAddress } = useWallet();
+  const toast = useToast();
+  const { loading: settingsLoading } = useSystemSettings();
+  const { walletAddress, skrBalance, setSkrBalance } = useWallet();
   const [stats, setStats] = useState<AdminStatsRow | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -43,6 +49,10 @@ export default function AdminScreen() {
   const [airdropAddress, setAirdropAddress] = useState('');
   const [airdropAmount, setAirdropAmount] = useState('');
   const [airdropLoading, setAirdropLoading] = useState(false);
+  const [debugResetLoading, setDebugResetLoading] = useState(false);
+  const [debugEvolveLoading, setDebugEvolveLoading] = useState(false);
+  const [myActiveBattleId, setMyActiveBattleId] = useState<string | null>(null);
+  const [debugBattleLoading, setDebugBattleLoading] = useState<'win' | 'lose' | null>(null);
 
   const loadStats = useCallback(async () => {
     setStatsLoading(true);
@@ -66,15 +76,20 @@ export default function AdminScreen() {
     loadActiveBattles();
   }, [loadActiveBattles]);
 
-  const onMaintenanceToggle = async (value: boolean) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const ok = await setMaintenanceMode(value);
-    if (!ok) Alert.alert(t('admin.alertError'), t('admin.alertMaintenanceFailed'));
-  };
+  useEffect(() => {
+    if (!walletAddress?.trim()) {
+      setMyActiveBattleId(null);
+      return;
+    }
+    getMyActiveBattles(walletAddress).then((list) => {
+      const first = list[0];
+      setMyActiveBattleId(first?.id ?? null);
+    });
+  }, [walletAddress]);
 
   const onWithdrawRevenue = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    console.log('Withdraw logic here');
+    // Withdraw: 将来実装
     Alert.alert(t('admin.alertTreasurySweep'), t('admin.alertTreasurySweepMessage'));
     setWithdrawing(false);
   };
@@ -83,28 +98,129 @@ export default function AdminScreen() {
     const addr = airdropAddress.trim();
     const amount = Math.floor(Number(airdropAmount));
     if (!addr) {
-      Alert.alert(t('admin.alertError'), t('admin.alertAirdropAddressRequired'));
+      toast.show(t('admin.alertAirdropAddressRequired'), { title: t('admin.alertError') });
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      Alert.alert(t('admin.alertError'), t('admin.alertAirdropAmountInvalid'));
+      toast.show(t('admin.alertAirdropAmountInvalid'), { title: t('admin.alertError') });
       return;
     }
     setAirdropLoading(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const signature = await transferSkrToAddress(addr, amount);
-      Alert.alert(
-        t('admin.alertAirdropSuccess'),
-        t('admin.alertAirdropSuccessMessage', { amount: String(amount), tx: signature.slice(0, 16) })
-      );
+      toast.show(t('admin.alertAirdropSuccessMessage', { amount: String(amount), tx: signature.slice(0, 16) }), {
+        title: t('admin.alertAirdropSuccess'),
+      });
       setAirdropAddress('');
       setAirdropAmount('');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
-      Alert.alert(t('admin.alertAirdropFailed'), msg);
+      toast.show(msg, { title: t('admin.alertAirdropFailed') });
     } finally {
       setAirdropLoading(false);
+    }
+  };
+
+  const onDebugResetMonsters = () => {
+    if (!walletAddress?.trim()) {
+      toast.show('Connect wallet first.', { title: t('admin.alertError') ?? 'Error' });
+      return;
+    }
+    Alert.alert(
+      t('admin.debugResetTitle'),
+      t('admin.debugResetMessage'),
+      [
+        { text: t('common.cancel') ?? 'Cancel', style: 'cancel' },
+        {
+          text: t('admin.debugResetConfirm'),
+          style: 'destructive',
+          onPress: async () => {
+            setDebugResetLoading(true);
+            const ok = await debugResetAccount(walletAddress);
+            setDebugResetLoading(false);
+            if (ok) {
+              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              toast.show('All monsters deleted! You can try First Pull Free again.', { title: 'Debug' });
+            } else {
+              toast.show('Failed to delete monsters.', { title: t('admin.alertError') ?? 'Error' });
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const onDebugForceEvolve = async (style: 'COOL' | 'CUTE') => {
+    if (!walletAddress?.trim()) {
+      toast.show('Connect wallet first.', { title: t('admin.alertError') ?? 'Error' });
+      return;
+    }
+    const cost = GAME_SETTINGS.evolution_cost;
+    const skipValidation = IS_DEMO_MODE;
+    if (!skipValidation && skrBalance < cost) {
+      toast.show(`${cost} SKR required to evolve. You have ${skrBalance} SKR.`, { title: t('admin.alertError') ?? 'Error' });
+      return;
+    }
+    setDebugEvolveLoading(true);
+    try {
+      const list = await getMyMonsters(walletAddress);
+      const partner = list[0];
+      if (!partner) {
+        toast.show('No partner monster. Summon one first.', { title: t('admin.alertError') ?? 'Error' });
+        return;
+      }
+      const status = (partner.status ?? 'EGG') as string;
+      if (status === 'ADULT') {
+        toast.show('Already fully evolved.', { title: 'Debug' });
+        return;
+      }
+      if (!skipValidation && cost > 0) {
+        const deducted = await decrementProfileSkr(walletAddress, cost);
+        if (!deducted) {
+          toast.show('Failed to deduct evolution cost.', { title: t('admin.alertError') ?? 'Error' });
+          return;
+        }
+        setSkrBalance((prev: number) => prev - cost);
+      }
+      const ok = await debugForceEvolve(partner.id, status, partner.name ?? null, style);
+      if (ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const nextStage = status === 'EGG' ? 'BABY' : 'ADULT';
+        toast.show(`Evolved to ${style} ${nextStage}!${cost > 0 && !skipValidation ? ` (-${cost} SKR)` : ''}`, { title: 'Debug' });
+      } else {
+        toast.show('Failed to evolve.', { title: t('admin.alertError') ?? 'Error' });
+      }
+    } finally {
+      setDebugEvolveLoading(false);
+    }
+  };
+
+  const onDebugForceWin = async () => {
+    if (!myActiveBattleId) return;
+    setDebugBattleLoading('win');
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    const ok = await debugForceBattleResult(myActiveBattleId, 'WIN');
+    setDebugBattleLoading(null);
+    if (ok) {
+      toast.show('Battle Force Finished!', { title: 'Debug' });
+      setMyActiveBattleId(null);
+    } else {
+      toast.show('Failed to force finish.', { title: t('admin.alertError') ?? 'Error' });
+    }
+  };
+
+  const onDebugForceLose = async () => {
+    if (!myActiveBattleId) return;
+    setDebugBattleLoading('lose');
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    const ok = await debugForceBattleResult(myActiveBattleId, 'LOSE');
+    setDebugBattleLoading(null);
+    if (ok) {
+      toast.show('Battle Force Finished!', { title: 'Debug' });
+      setMyActiveBattleId(null);
+    } else {
+      toast.show('Failed to force finish.', { title: t('admin.alertError') ?? 'Error' });
     }
   };
 
@@ -177,21 +293,68 @@ export default function AdminScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('admin.controlTitle')}</Text>
-          <View style={styles.controlRow}>
-            <Text style={styles.controlLabel}>{t('admin.maintenanceLabel')}</Text>
-            <Switch
-              value={isMaintenanceMode}
-              onValueChange={onMaintenanceToggle}
-              trackColor={{ false: COLORS.border, true: COLORS.primary }}
-              thumbColor="#fff"
-              disabled={settingsLoading}
-            />
-          </View>
-          {isMaintenanceMode && (
-            <Text style={styles.maintenanceBadge}>🔧 {t('admin.maintenanceActive')}</Text>
-          )}
+          <Text style={styles.sectionTitle}>{t('admin.debugActions')}</Text>
+          <GlassCard style={styles.debugCard}>
+            <NeonButton
+              style={[styles.debugResetBtn, debugResetLoading && styles.debugBtnDisabled]}
+              onPress={onDebugResetMonsters}
+              disabled={debugResetLoading}
+            >
+              <Text style={styles.debugResetBtnText}>
+                {debugResetLoading ? 'Deleting...' : '🔴 Reset Monsters (Delete All)'}
+              </Text>
+            </NeonButton>
+            <View style={styles.evolveRow}>
+              <Text style={styles.evolveCostLabel}>
+                Cost: {GAME_SETTINGS.evolution_cost} SKR{IS_DEMO_MODE ? ' (Demo: validation skipped)' : ''}
+              </Text>
+              <NeonButton
+                style={[styles.debugEvolveCoolBtn, debugEvolveLoading && styles.debugBtnDisabled]}
+                onPress={() => onDebugForceEvolve('COOL')}
+                disabled={debugEvolveLoading}
+              >
+                <Text style={styles.debugEvolveCoolBtnText}>
+                  {debugEvolveLoading ? '...' : '😎 Evolve (COOL)'}
+                </Text>
+              </NeonButton>
+              <NeonButton
+                style={[styles.debugEvolveCuteBtn, debugEvolveLoading && styles.debugBtnDisabled]}
+                onPress={() => onDebugForceEvolve('CUTE')}
+                disabled={debugEvolveLoading}
+              >
+                <Text style={styles.debugEvolveCuteBtnText}>
+                  {debugEvolveLoading ? '...' : '🥰 Evolve (CUTE)'}
+                </Text>
+              </NeonButton>
+            </View>
+          </GlassCard>
         </View>
+
+        {myActiveBattleId != null && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>⚔️ Battle Debug</Text>
+            <GlassCard style={styles.debugCard}>
+              <NeonButton
+                style={[styles.debugForceWinBtn, debugBattleLoading && styles.debugBtnDisabled]}
+                onPress={onDebugForceWin}
+                disabled={debugBattleLoading != null}
+              >
+                <Text style={styles.debugForceWinBtnText}>
+                  {debugBattleLoading === 'win' ? 'Finishing...' : '🏆 Force WIN'}
+                </Text>
+              </NeonButton>
+              <NeonButton
+                style={[styles.debugForceLoseBtn, debugBattleLoading && styles.debugBtnDisabled]}
+                onPress={onDebugForceLose}
+                disabled={debugBattleLoading != null}
+              >
+                <Text style={styles.debugForceLoseBtnText}>
+                  {debugBattleLoading === 'lose' ? 'Finishing...' : '💀 Force LOSE'}
+                </Text>
+              </NeonButton>
+            </GlassCard>
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('admin.withdrawTitle')}</Text>
@@ -303,4 +466,40 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
+  debugCard: { padding: 16, gap: 12 },
+  debugResetBtn: {
+    backgroundColor: '#8b0000',
+    borderColor: '#ff4444',
+    borderWidth: 1,
+    paddingVertical: 14,
+  },
+  debugResetBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  evolveRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  evolveCostLabel: {
+    width: '100%',
+    color: COLORS.textDim,
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  debugEvolveCoolBtn: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 180, 255, 0.2)',
+    borderColor: '#00B4FF',
+    borderWidth: 1,
+    paddingVertical: 14,
+  },
+  debugEvolveCoolBtnText: { color: '#00B4FF', fontWeight: 'bold', fontSize: 13 },
+  debugEvolveCuteBtn: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 150, 180, 0.25)',
+    borderColor: '#FF96B4',
+    borderWidth: 1,
+    paddingVertical: 14,
+  },
+  debugEvolveCuteBtnText: { color: '#FF96B4', fontWeight: 'bold', fontSize: 13 },
+  debugForceWinBtn: { backgroundColor: 'rgba(0,255,157,0.25)', borderColor: COLORS.success, borderWidth: 1, paddingVertical: 14 },
+  debugForceWinBtnText: { color: COLORS.success, fontWeight: 'bold', fontSize: 14 },
+  debugForceLoseBtn: { backgroundColor: 'rgba(100,100,100,0.4)', borderColor: COLORS.secondary, borderWidth: 1, paddingVertical: 14 },
+  debugForceLoseBtnText: { color: COLORS.secondary, fontWeight: 'bold', fontSize: 14 },
+  debugBtnDisabled: { opacity: 0.6 },
 });

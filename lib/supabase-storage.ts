@@ -40,7 +40,21 @@ export async function uploadBattlePhoto(
       upsert: false,
     });
 
-  if (error) throw error;
+  if (error) {
+    const msg = error.message ?? '';
+    if (msg.includes('Bucket not found') || msg.includes('bucket')) {
+      throw new Error(
+        `Storage にバケット「${BUCKET_PHOTOS}」がありません。Supabase Dashboard → Storage → New bucket で名前を「${BUCKET_PHOTOS}」にして作成し、Public にしてください。`
+      );
+    }
+    if (msg.includes('network') || msg.includes('fetch') || msg.includes('Failed to fetch')) {
+      throw new Error('ネットワークエラーです。接続を確認して再度お試しください。');
+    }
+    if (msg.includes('row-level security') || msg.includes('policy')) {
+      throw new Error('アップロードの権限でエラーが発生しました。しばらくしてからお試しください。');
+    }
+    throw new Error('写真のアップロードに失敗しました。' + (msg ? ` (${msg})` : ''));
+  }
   const { data: urlData } = supabase.storage.from(BUCKET_PHOTOS).getPublicUrl(data.path);
   return urlData.publicUrl;
 }

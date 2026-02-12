@@ -1,4 +1,14 @@
 {
+  "emptyState": {
+    "joinFirstBattle": "Partecipa alla tua prima battaglia!",
+    "joinFirstBattleSub": "Le vittorie appariranno qui.",
+    "noBattlesYet": "Nessuna battaglia da giudicare al momento",
+    "noBattlesYetSub": "Prova la modalità pratica o inizia una battaglia in My Battle",
+    "connectToVote": "Connetti il wallet per votare",
+    "connectToVoteSub": "Connettiti per vedere le battaglie da giudicare",
+    "noPrizeYet": "Nessun storico premi ancora",
+    "noPrizeYetSub": "Le tue vittorie appariranno qui"
+  },
   "common": {
     "cancel": "ANNULLA",
     "error": "Errore",
@@ -16,12 +26,30 @@
     "reportFailed": "Segnalazione non riuscita.",
     "networkError": "Problema di connessione. Controlla la rete e riprova.",
     "retry": "Riprova",
-    "offline": "Sei offline. Controlla la connessione."
+    "offline": "Sei offline. Controlla la connessione.",
+    "tapToClose": "Tocca per chiudere"
+  },
+  "dailyBonus": {
+    "title": "Bonus giornaliero",
+    "message": "Stamina recuperata! Tempo di evoluzione dei baby ridotto"
+  },
+  "wallet": {
+    "errorTitle": "Impossibile connettersi al portafoglio",
+    "errorHint": "Apri un'app portafoglio come Phantom e approva la richiesta di connessione da WorldShot.",
+    "retryConnect": "Riconnetti"
+  },
+  "camera": {
+    "cancel": "Annulla",
+    "takePhoto": "Scatta",
+    "permissionTitle": "Permesso fotocamera",
+    "permissionMessage": "Consenti l'accesso alla fotocamera per scattare foto.",
+    "permissionButton": "Consenti"
   },
   "tabs": {
     "myBattle": "My Battle",
     "judge": "Judge",
     "profile": "Profile",
+    "summon": "Summon",
     "admin": "Admin"
   },
   "home": {
@@ -44,6 +72,7 @@
     "you": "TU",
     "rival": "AVVERSARIO",
     "firstTo15": "Vince chi arriva a 15 voti!",
+    "votesFromJudge": "Voti in tempo reale dalla scheda Judge",
     "sendingTx": "Invio transazione...",
     "confirmInWallet": "Conferma nel wallet",
     "readyToBattle": "PRONTO A COMBATTERE?",
@@ -63,7 +92,9 @@
     "tierStreet": "STREET SNAP",
     "tierGallery": "ART GALLERY",
     "tierMuseum": "GRAND MUSEUM",
-    "practiceTrial": "Prova le battaglie senza pagare on-chain"
+    "practiceTrial": "Prova le battaglie senza pagare on-chain",
+    "battleConnectionLost": "Problema di connessione. Battaglia terminata. Controlla il risultato in Profilo.",
+    "resultSaveFailed": "Impossibile salvare il risultato. Controlla il Profilo più tardi."
   },
   "judge": {
     "voteToEarn": "VOTA E GUADAGNA",
@@ -147,6 +178,7 @@
     "joinTeamModal": "Unisciti alla squadra",
     "joinTeamSub": "Inserisci l'ID della squadra da joinare",
     "teamIdPlaceholder": "ID squadra (UUID)",
+    "enterTeamId": "Inserisci l'ID della squadra.",
     "join": "Unisciti",
     "joinDone": "Ti sei unito alla squadra.",
     "joinFailed": "Unione fallita. Controlla l'ID squadra.",
@@ -189,14 +221,21 @@
     "french": "Français",
     "korean": "한국어"
   },
+  "languageSelect": {
+    "title": "Scegli la tua lingua"
+  },
   "onboarding": {
-    "title1": "WorldShot",
-    "body1": "Battle fotografiche. Guadagna SKR. Competi con le foto, vota come giudice, guadagna ricompense.",
-    "title2": "Come funziona",
-    "body2": "Connetti wallet → Partecipa a una battaglia (SOL o SKR) → Giudica le foto → Guadagna SKR.",
+    "title1": "Snap World",
+    "body1": "Scatta la tua foto. Connettiti con il mondo attraverso la tua immagine.",
+    "title2": "Battle & Earn",
+    "body2": "Partecipa alle battaglie e guadagna SKR. Unisciti con SOL o Seeker Coin.",
+    "title3": "Judge to Win",
+    "body3": "Diventa giudice e vota. Guadagna SKR per ogni voto sulle foto migliori.",
+    "judgeHint": "I punteggi delle battaglie sono decisi dai voti nella scheda Judge in tempo reale.",
     "skip": "Salta",
     "next": "Avanti",
-    "getStarted": "Inizia"
+    "getStarted": "Inizia",
+    "connectWallet": "Connect Wallet"
   },
   "admin": {
     "title": "Syndicate HQ",

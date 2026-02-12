@@ -27,32 +27,32 @@ export default function ExploreScreen() {
           <View style={styles.card}>
             <Text style={styles.stepLabel}>1. SHOOT</Text>
             <Text style={styles.body}>
-              写真を撮ってバトルにエントリー。STREET / GALLERY / WORLD のいずれかを選び、SOL または SKR で参加費を支払います。
+              Take a photo and enter a battle. Choose STREET / GALLERY / WORLD, then pay the entry fee in SOL or SKR.
             </Text>
           </View>
           <View style={styles.card}>
             <Text style={styles.stepLabel}>2. MATCH</Text>
             <Text style={styles.body}>
-              マッチングが成立すると対戦開始。ほかのプレイヤーがあなたの写真と相手の写真に投票。先に15票獲得した方が勝利です。
+              When matched, the battle starts. Other players vote on your photo vs the opponent's. First to 15 votes wins.
             </Text>
           </View>
           <View style={styles.card}>
             <Text style={styles.stepLabel}>3. JUDGE</Text>
             <Text style={styles.body}>
-              Judge タブでほかの人のバトルに投票すると SKR を獲得。スタミナを消費して投票し、今月のテーマに沿った目利きを競います。
+              Vote on other players' battles in the Judge tab to earn SKR. Use stamina to vote and compete on this month's theme.
             </Text>
           </View>
           <View style={styles.card}>
             <Text style={styles.stepLabel}>4. EARN</Text>
             <Text style={styles.body}>
-              勝利で賞金 SKR、敗北時もサルベージ報酬。チームに参加して貢献ポイントを貯めましょう。
+              Win to earn prize SKR; salvage rewards on defeat. Join a team and earn contribution points.
             </Text>
           </View>
         </View>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>PRACTICE MODE</Text>
           <Text style={styles.body}>
-            ウォレット接続前でも「練習モード」でバトルやジャッジの流れを体験できます。オンチェーン送金は発生しません。
+            Try battles and judging in Practice mode before connecting a wallet. No on-chain payments are made.
           </Text>
         </View>
         <View style={styles.footer}>

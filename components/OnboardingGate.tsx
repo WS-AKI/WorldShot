@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OnboardingScreen } from '@/components/OnboardingScreen';
+import { useWallet } from '@/contexts/wallet-context';
 
 const HAS_SEEN_ONBOARDING_KEY = '@worldshot_has_seen_onboarding';
 
@@ -8,6 +9,7 @@ type Props = { children: React.ReactNode };
 
 export function OnboardingGate({ children }: Props) {
   const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null);
+  const { connectWallet } = useWallet();
 
   useEffect(() => {
     let cancelled = false;
@@ -22,11 +24,20 @@ export function OnboardingGate({ children }: Props) {
     setShowOnboarding(false);
   };
 
+  const handleConnectWallet = async () => {
+    await connectWallet();
+  };
+
   if (showOnboarding === null) {
     return null;
   }
   if (showOnboarding) {
-    return <OnboardingScreen onComplete={onComplete} />;
+    return (
+      <OnboardingScreen
+        onComplete={onComplete}
+        onConnectWallet={handleConnectWallet}
+      />
+    );
   }
   return <>{children}</>;
 }

@@ -38,11 +38,37 @@ Admin タブの **KPI 表示**・**Fill with Bot**・**Generate Dummy Battles**�
 | 17 | `017_monthly_themes.sql` | 月間テーマ |
 | 18 | `018_battles_player2_photo.sql` | player2 写真 URL |
 | 19 | `019_consolidated_schema.sql` | テーマ・battles 改修・reports 等のまとめ |
+| 20 | `020_storage_battle_photos_policies.sql` | **Storage** バケット `battle-photos` のアップロード・読み取りポリシー |
+
+## 写真アップロードで「アップロードの権限でエラー」が出る場合
+
+アプリから写真をアップロードするには、**Storage** の RLS ポリシーが必要です。
+
+**まず確認:** SQL Editor で `supabase/check_storage_setup.sql` を実行する。
+
+- **1つ目の結果**が 0 行 → バケット `battle-photos` がまだない → Storage で New bucket 作成
+- **2つ目の結果**が 0 行、または 3 本ない → ポリシーが足りない → `020_storage_battle_photos_policies.sql` を実行
+
+**設定手順:**
+
+1. **Supabase Dashboard** → **Storage** → **New bucket** でバケット名 `battle-photos` を作成し、**Public bucket** にチェックを入れて作成する。
+2. **SQL Editor** で `020_storage_battle_photos_policies.sql` の内容を実行する。
+
+これで anon ユーザーでもアップロード・公開URL取得ができるようになります。
 
 ## すでに battles を作成済みの場合
 
 - 001 を飛ばし、002 から順に実行してください。
 - **一括で試す場合:** `supabase/run_in_sql_editor.sql` に、system_settings・admin_stats・votes など主要な定義がまとまっています。001 で battles を作ったあと、このファイルを実行すると KPI や投票が動きやすくなります。
+
+## メンテナンスモードで「schema cache」エラーが出る場合
+
+`Error updating maintenance mode` や **`'system_settings' in the schema cache`** のようなメッセージは、次のどちらかです。
+
+1. **system_settings テーブルがまだない**  
+   → **004_system_settings.sql** を SQL Editor で実行する。
+2. **Supabase のスキーマキャッシュが古い**  
+   → Dashboard の **Settings** → **API** や **Database** を開き直す、または数分待ってからアプリを再試行する。PostgREST がスキーマを再読み込みすると解消することがあります。
 
 ## 注意
 

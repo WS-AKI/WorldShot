@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   StyleSheet,
@@ -6,14 +6,21 @@ import {
   View,
   TouchableOpacity,
   Image,
-  StatusBar,
   Animated,
   FlatList,
-  ActivityIndicator,
   ListRenderItem,
   Alert,
+  Dimensions,
+  ScrollView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AnimatedReanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSequence,
+  withTiming,
+  withSpring,
+} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import {
   getBattlesForJudge,
@@ -25,13 +32,26 @@ import {
 } from '../../lib/supabase-battles';
 import { showLocalNotification } from '../../lib/notifications';
 import type { BattleForVotingRow } from '../../lib/supabase-battles';
-import { getProfile, consumeStamina, incrementProfileSkr, incrementTeamScore } from '../../lib/supabase-profiles';
+import { getProfile, consumeStamina, incrementProfileSkr, incrementTeamScore, claimDailyBonus } from '../../lib/supabase-profiles';
 import { useWallet } from '../../contexts/wallet-context';
 import { useSystemSettings } from '../../contexts/system-settings-context';
 import { useLocale } from '../../contexts/locale-context';
 import { getMonthlyTheme } from '../../lib/supabase-themes';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
 import { PressableScale } from '../../components/PressableScale';
+import { Screen } from '../../components/ui/Screen';
+import { GlassCard } from '../../components/ui/GlassCard';
+import { NeonButton } from '../../components/ui/NeonButton';
+import { SkeletonLine, SkeletonBlock } from '../../components/ui/Skeleton';
+import { FadeInView } from '../../components/ui/FadeInView';
+import { useToast } from '../../components/ui/Toast';
+import { ObeliskFrame } from '../../components/ui/ObeliskFrame';
+import { EmptyState } from '../../components/EmptyState';
+import { SkrEarnedPop } from '../../components/SkrEarnedPop';
+import { COLORS, Spacing, Radius } from '../../constants/design';
+import { useRouter } from 'expo-router';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 function shortenAddress(addr: string | null | undefined): string {
   if (!addr || addr.length < 12) return addr ?? '—';
@@ -74,18 +94,6 @@ const DEMO_IMAGES = [
 
 const VOTE_SUCCESS_KEYS = ['judge.voteCast', 'judge.niceEye', 'judge.greatChoice', 'judge.goodTaste'];
 
-const COLORS = {
-  bg: '#050508',
-  primary: '#00f3ff',
-  secondary: '#ff0055',
-  success: '#00ff9d',
-  text: '#ffffff',
-  textDim: '#889bb5',
-  border: '#2a2a35',
-  gold: '#ffd700',
-  lose: '#444',
-};
-
 const STAMINA_MAX = 25;
 
 function getRemainingMinutes(createdAt: string): number {
@@ -94,9 +102,12 @@ function getRemainingMinutes(createdAt: string): number {
 }
 
 export default function JudgeScreen() {
-  const { walletAddress, setSkrBalance: setSkrBalanceInContext, isAdmin } = useWallet();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { walletAddress, setSkrBalance: setSkrBalanceInContext, isAdmin, connectWallet } = useWallet();
   const { isMaintenanceMode } = useSystemSettings();
   const { t } = useLocale();
+  const toast = useToast();
 
   const [battlesForVoting, setBattlesForVoting] = useState<BattleForVotingRow[]>([]);
   const [listLoading, setListLoading] = useState(true);
@@ -118,17 +129,47 @@ export default function JudgeScreen() {
   const [showDemoToast, setShowDemoToast] = useState(false);
   const [listLoadError, setListLoadError] = useState(false);
   const toastOpacity = useState(new Animated.Value(0))[0];
+  const [showSkrPop, setShowSkrPop] = useState(false);
+
+  const voteScaleA = useSharedValue(1);
+  const voteScaleB = useSharedValue(1);
+  const photoAAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: voteScaleA.value }],
+  }));
+  const photoBAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: voteScaleB.value }],
+  }));
+  const runVotePulse = (choice: 'A' | 'B') => {
+    const sv = choice === 'A' ? voteScaleA : voteScaleB;
+    sv.value = withSequence(
+      withTiming(0.96, { duration: 60 }),
+      withSpring(1, { damping: 14, stiffness: 320 })
+    );
+  };
 
   const [monthlyThemeTitle, setMonthlyThemeTitle] = useState<string | null>(null);
   const [monthlyThemeDesc, setMonthlyThemeDesc] = useState<string | null>(null);
 
-  const maintenanceBlock = isMaintenanceMode && !isAdmin;
+  const maintenanceBlock = false;
 
   useEffect(() => {
     checkExpiredBattles().then((n) => {
-      if (n > 0) console.log('[Judge] checkExpiredBattles resolved', n, 'battles');
+      if (__DEV__ && n > 0) console.log('[Judge] checkExpiredBattles resolved', n, 'battles');
     });
   }, []);
+
+  // ログインボーナス: Judge タブフォーカス時に1日1回スタミナ回復＋進化時間短縮
+  useFocusEffect(
+    useCallback(() => {
+      if (!walletAddress?.trim()) return;
+      claimDailyBonus(walletAddress).then((r) => {
+        if (r.claimed && r.stamina != null) {
+          setStamina(r.stamina);
+          toast.show(t('dailyBonus.message'), { title: t('dailyBonus.title') });
+        }
+      });
+    }, [walletAddress, toast, t])
+  );
 
   // 今月のテーマを Supabase から1回だけ取得して表示用に保持
   useEffect(() => {
@@ -172,6 +213,13 @@ export default function JudgeScreen() {
     loadBattlesList();
   }, [loadBattlesList]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!walletAddress?.trim()) return;
+      loadBattlesList();
+    }, [walletAddress, loadBattlesList])
+  );
+
   useEffect(() => {
     if (!walletAddress?.trim()) return;
     getProfile(walletAddress).then((p) => {
@@ -180,9 +228,14 @@ export default function JudgeScreen() {
     });
   }, [walletAddress]);
 
+  const lastProfileFetchRef = useRef<number>(0);
+  const PROFILE_REFETCH_MIN_MS = 8000;
   useFocusEffect(
     useCallback(() => {
       if (!walletAddress?.trim()) return;
+      const now = Date.now();
+      if (now - lastProfileFetchRef.current < PROFILE_REFETCH_MIN_MS) return;
+      lastProfileFetchRef.current = now;
       getProfile(walletAddress).then((p) => {
         const s = p && typeof (p as { stamina?: number }).stamina === 'number' ? (p as { stamina: number }).stamina : STAMINA_MAX;
         setStamina(Math.max(0, s));
@@ -224,16 +277,21 @@ export default function JudgeScreen() {
     // 'demo' はデモ用 ID なので、実バトル取得ロジックはスキップする
     if (!voteModeBattleId || voteModeBattleId === 'demo' || !walletAddress?.trim()) return;
     setNoPairsAvailable(false);
-    getJudgePairIncluding(voteModeBattleId, walletAddress).then((pair) => {
-      if (pair) {
-        setJudgePair({ a: pair.a.photo_url, b: pair.b.photo_url });
-        setJudgePairBattleIds({ a: pair.a.id, b: pair.b.id });
-        setIsDemoMode(false);
-      } else {
-        setVoteModeBattleId(null);
-        getActiveBattlesForVoting(walletAddress).then(setBattlesForVoting);
-      }
-    }).catch(() => setVoteModeBattleId(null));
+    setPairLoading(true);
+    setJudgePairBattleIds(null);
+    getJudgePairIncluding(voteModeBattleId, walletAddress)
+      .then((pair) => {
+        if (pair) {
+          setJudgePair({ a: pair.a.photo_url, b: pair.b.photo_url });
+          setJudgePairBattleIds({ a: pair.a.id, b: pair.b.id });
+          setIsDemoMode(false);
+        } else {
+          setVoteModeBattleId(null);
+          getActiveBattlesForVoting(walletAddress).then(setBattlesForVoting);
+        }
+      })
+      .catch(() => setVoteModeBattleId(null))
+      .finally(() => setPairLoading(false));
   }, [voteModeBattleId, walletAddress]);
 
   const enterDemoMode = useCallback(() => {
@@ -332,6 +390,7 @@ export default function JudgeScreen() {
     if (staminaOk) setStamina(remaining);
     await incrementProfileSkr(walletAddress, 1);
     setSkrBalanceInContext((p: number) => p + 1);
+    setShowSkrPop(true);
     const profile = await getProfile(walletAddress);
     if (profile?.team_id) await incrementTeamScore(profile.team_id, 1);
     showLocalNotification(t('judge.voteCast'), t('judge.voteSuccess'));
@@ -357,9 +416,9 @@ export default function JudgeScreen() {
             if (res.ok) {
               loadNextJudgePair();
             } else if (res.alreadyReported) {
-              Alert.alert(t('common.reportSent'), t('common.alreadyReported'));
+              toast.show(t('common.alreadyReported'), { title: t('common.reportSent') });
             } else {
-              Alert.alert(t('common.error'), t('common.reportFailed'));
+              toast.show(t('common.reportFailed'), { title: t('common.error') });
             }
           },
         },
@@ -373,13 +432,19 @@ export default function JudgeScreen() {
   const renderBattleCard: ListRenderItem<BattleForVotingRow> = ({ item }) => {
     const themeKey = MODE_LABEL_KEYS[item.mode];
     const themeName = themeKey ? t(themeKey) : item.mode;
+    const isPractice = item.tx_signature === 'demo-sig';
     const remainingMin = getRemainingMinutes(item.created_at);
     const formationLabel = item.player2_address
       ? `${shortenAddress(item.creator_address)} vs ${shortenAddress(item.player2_address)}`
       : t('judge.waitingOpponent');
     return (
-      <View style={styles.battleCard}>
+      <GlassCard style={styles.battleCard}>
         <Image source={{ uri: item.photo_url }} style={styles.battleCardImage} resizeMode="cover" />
+        {isPractice && (
+          <View style={styles.practiceBadge}>
+            <Text style={styles.practiceBadgeText}>{t('judge.practiceTag')}</Text>
+          </View>
+        )}
         <View style={styles.battleCardInfo}>
           <Text style={styles.battleCardTheme}>{themeName}</Text>
           <Text style={styles.battleCardFormation}>{formationLabel}</Text>
@@ -391,6 +456,8 @@ export default function JudgeScreen() {
           style={styles.voteButton}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setPairLoading(true);
+            setJudgePairBattleIds(null);
             setVoteModeBattleId(item.id);
           }}
           activeOpacity={0.8}
@@ -399,30 +466,27 @@ export default function JudgeScreen() {
         >
           <Text style={styles.voteButtonText}>{t('judge.vote')}</Text>
         </TouchableOpacity>
-      </View>
+      </GlassCard>
     );
   };
 
   const showListView = voteModeBattleId === null;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <Screen>
+      <FadeInView>
       <View style={styles.judgeContainer}>
-        {isAdmin && isMaintenanceMode && (
-          <View style={styles.maintenanceBadgeJudge}>
-            <Text style={styles.maintenanceBadgeText}>🔧 {t('judge.maintenanceMode')}</Text>
+        <View style={[styles.judgeHeader, { paddingTop: Math.max(Spacing.lg, insets.top) }]}>
+          <View style={styles.judgeTitleRow} pointerEvents="none">
+            <Text style={[styles.judgeTitle, styles.judgeTitleCentered]}>{t('judge.voteToEarn')}</Text>
           </View>
-        )}
-        <View style={styles.judgeHeader}>
-          <Text style={styles.judgeTitle}>{t('judge.voteToEarn')}</Text>
           <Text style={styles.judgeSub}>{t('judge.oneJudgeOneSkr')}</Text>
           {monthlyThemeTitle && (
-            <View style={styles.themeBox}>
-              <Text style={styles.themeLabel}>{t('judge.monthlyTheme')}</Text>
-              <Text style={styles.themeTitle}>{monthlyThemeTitle}</Text>
+            <View style={styles.themeInline}>
+              <Text style={styles.themeInlineLabel}>{t('judge.monthlyTheme')}</Text>
+              <Text style={styles.themeInlineTitle} numberOfLines={1}>{monthlyThemeTitle}</Text>
               {monthlyThemeDesc ? (
-                <Text style={styles.themeDesc} numberOfLines={2}>{monthlyThemeDesc}</Text>
+                <Text style={styles.themeInlineDesc} numberOfLines={1}>{monthlyThemeDesc}</Text>
               ) : null}
             </View>
           )}
@@ -446,36 +510,35 @@ export default function JudgeScreen() {
               />
             )}
             {listLoading ? (
-              <View style={styles.listState}>
-                <ActivityIndicator size="large" color={COLORS.primary} />
-                <Text style={styles.listStateText}>{t('judge.loading')}</Text>
+              <View style={styles.skeletonList}>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={styles.skeletonCard}>
+                    <SkeletonBlock width="100%" height={200} borderRadius={0} delay={i * 120} />
+                    <View style={styles.skeletonCardInfo}>
+                      <SkeletonLine width="60%" height={16} delay={i * 120} />
+                      <SkeletonLine width="90%" height={11} style={{ marginTop: 8 }} delay={i * 120 + 80} />
+                      <SkeletonLine width="40%" height={11} style={{ marginTop: 6 }} delay={i * 120 + 160} />
+                    </View>
+                    <SkeletonBlock width="100%" height={44} style={{ marginHorizontal: 12, marginBottom: 12 }} delay={i * 120 + 200} />
+                  </View>
+                ))}
               </View>
             ) : !walletAddress?.trim() ? (
-              <View style={styles.listState}>
-                <Text style={styles.listStateText}>{t('judge.connectToSeeBattles')}</Text>
-                <PressableScale
-                  style={styles.practiceBtn}
-                  onPress={() => {
-                    enterDemoMode();
-                    setVoteModeBattleId('demo');
-                  }}
-                >
-                  <Text style={styles.practiceBtnText}>{t('judge.practiceJudgeDemo')}</Text>
-                </PressableScale>
-              </View>
+              <EmptyState
+                icon="📲"
+                title={t('emptyState.connectToVote')}
+                subtitle={t('emptyState.connectToVoteSub')}
+                actionLabel={t('common.connectWallet')}
+                onAction={() => connectWallet()}
+              />
             ) : battlesForVoting.length === 0 ? (
-              <View style={styles.listState}>
-                <Text style={styles.listStateText}>{t('judge.noBattlesNow')}</Text>
-                <PressableScale
-                  style={styles.practiceBtn}
-                  onPress={() => {
-                    enterDemoMode();
-                    setVoteModeBattleId('demo');
-                  }}
-                >
-                  <Text style={styles.practiceBtnText}>{t('judge.practiceJudgeDemo')}</Text>
-                </PressableScale>
-              </View>
+              <EmptyState
+                icon="⚔️"
+                title={t('emptyState.noBattlesYet')}
+                subtitle={t('emptyState.noBattlesYetSub')}
+                actionLabel={t('emptyState.joinFirstBattle')}
+                onAction={() => router.push('/(tabs)')}
+              />
             ) : (
               <FlatList
                 data={battlesForVoting}
@@ -488,6 +551,11 @@ export default function JudgeScreen() {
           </>
         ) : (
           <>
+            {pairLoading && (
+              <View style={styles.voteLoadingOverlay}>
+                <Text style={styles.voteLoadingText}>{t('common.loading')}</Text>
+              </View>
+            )}
             {/* 本番モードでペアが無いときだけオーバーレイ表示。練習モードでは出さず、下にメッセージを出す */}
             {noPairsAvailable && walletAddress?.trim() && !isDemoMode && (
               <View style={styles.noPairsOverlay}>
@@ -502,64 +570,88 @@ export default function JudgeScreen() {
               </View>
             )}
             <PressableScale
-              style={styles.backToListBtn}
+              style={[styles.backToListBtn, { top: Math.max(50, insets.top + 8) }]}
               onPress={() => setVoteModeBattleId(null)}
             >
               <Text style={styles.backToListBtnText}>← {t('judge.backToList')}</Text>
             </PressableScale>
-            <TouchableOpacity
-              style={styles.photoHalf}
-              activeOpacity={0.9}
-              onPress={() => handleVote('A')}
-              disabled={judgeDisabled}
+            <ScrollView
+              style={styles.voteScrollView}
+              contentContainerStyle={styles.voteScrollContent}
+              showsVerticalScrollIndicator={false}
             >
-              <Image source={{ uri: judgePair.a }} style={styles.photoImg} resizeMode="cover" />
-              <View style={styles.photoLabelBox}>
-                <Text style={styles.photoLabel}>A</Text>
-              </View>
-              {judgePairBattleIds && !isDemoMode && walletAddress?.trim() && (
-                <TouchableOpacity
-                  style={styles.reportBtn}
-                  onPress={() => handleReport(judgePairBattleIds.a)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Text style={styles.reportBtnText}>⚠️ {t('common.report')}</Text>
-                </TouchableOpacity>
-              )}
-              {lastJudgeResult && (
-                <View style={styles.resultOverlay}>
-                  <Text style={styles.resultText}>{lastJudgeResult === 'WIN' ? '⭕' : ''}</Text>
+            <AnimatedReanimated.View style={[styles.photoHalf, photoAAnimatedStyle]}>
+              <TouchableOpacity
+                style={styles.photoTouchArea}
+                activeOpacity={0.9}
+                onPress={() => {
+                  if (!judgeDisabled) {
+                    runVotePulse('A');
+                    handleVote('A');
+                  }
+                }}
+                disabled={judgeDisabled}
+              >
+                <ObeliskFrame
+                  state={judgeDisabled ? 'idle' : 'active'}
+                  imageSource={{ uri: judgePair.a }}
+                  width={SCREEN_WIDTH * 0.7}
+                  height={SCREEN_WIDTH * 0.9}
+                />
+                <View style={styles.photoLabelBox}>
+                  <Text style={styles.photoLabel}>A</Text>
                 </View>
-              )}
-            </TouchableOpacity>
+                {judgePairBattleIds && !isDemoMode && walletAddress?.trim() && (
+                  <TouchableOpacity
+                    style={styles.reportBtn}
+                    onPress={() => handleReport(judgePairBattleIds.a)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.reportBtnText}>⚠️ {t('common.report')}</Text>
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
+            </AnimatedReanimated.View>
             <View style={styles.vsDivider}>
               <Text style={styles.vsDividerText}>VS</Text>
             </View>
-            <TouchableOpacity
-              style={styles.photoHalf}
-              activeOpacity={0.9}
-              onPress={() => handleVote('B')}
-              disabled={judgeDisabled}
-            >
-              <Image source={{ uri: judgePair.b }} style={styles.photoImg} resizeMode="cover" />
-              <View style={[styles.photoLabelBox, { backgroundColor: COLORS.secondary }]}>
-                <Text style={styles.photoLabel}>B</Text>
-              </View>
-              {judgePairBattleIds && !isDemoMode && walletAddress?.trim() && (
-                <TouchableOpacity
-                  style={styles.reportBtn}
-                  onPress={() => handleReport(judgePairBattleIds.b)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Text style={styles.reportBtnText}>⚠️ {t('common.report')}</Text>
-                </TouchableOpacity>
-              )}
-              {lastJudgeResult && (
-                <View style={styles.resultOverlay}>
-                  <Text style={styles.resultText}>{lastJudgeResult === 'WIN' ? '⭕' : ''}</Text>
+            <AnimatedReanimated.View style={[styles.photoHalf, photoBAnimatedStyle]}>
+              <TouchableOpacity
+                style={styles.photoTouchArea}
+                activeOpacity={0.9}
+                onPress={() => {
+                  if (!judgeDisabled) {
+                    runVotePulse('B');
+                    handleVote('B');
+                  }
+                }}
+                disabled={judgeDisabled}
+              >
+                <ObeliskFrame
+                  state={judgeDisabled ? 'idle' : 'active'}
+                  imageSource={{ uri: judgePair.b }}
+                  width={SCREEN_WIDTH * 0.7}
+                  height={SCREEN_WIDTH * 0.9}
+                />
+                <View style={[styles.photoLabelBox, { backgroundColor: COLORS.secondary }]}>
+                  <Text style={styles.photoLabel}>B</Text>
                 </View>
-              )}
-            </TouchableOpacity>
+                {judgePairBattleIds && !isDemoMode && walletAddress?.trim() && (
+                  <TouchableOpacity
+                    style={styles.reportBtn}
+                    onPress={() => handleReport(judgePairBattleIds.b)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.reportBtnText}>⚠️ {t('common.report')}</Text>
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
+            </AnimatedReanimated.View>
+            <SkrEarnedPop
+              amount={1}
+              visible={showSkrPop}
+              onHide={() => setShowSkrPop(false)}
+            />
             {lastJudgeResult && !isDemoMode && (
               <View
                 style={[
@@ -578,67 +670,80 @@ export default function JudgeScreen() {
                 <Text style={styles.demoToastReward}>{t('judge.skrDemo')}</Text>
               </Animated.View>
             )}
-            {/* 練習モード時のみ、画面一番下に「バトルがありません」を表示（練習を妨げない） */}
+            {/* 練習モード時のみ、写真の下に「バトルがありません」を表示（重ならないようフッターとして配置） */}
             {isDemoMode && noPairsAvailable && (
               <View style={styles.noPairsFooter}>
                 <Text style={styles.noPairsFooterText}>{t('judge.noBattlesNow')}</Text>
               </View>
             )}
+            </ScrollView>
           </>
         )}
       </View>
-    </SafeAreaView>
+      </FadeInView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg, paddingTop: 28 },
-  judgeContainer: { flex: 1, position: 'relative' },
+  judgeContainer: { flex: 1, position: 'relative', paddingVertical: Spacing.lg },
   judgeHeader: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    position: 'relative',
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
     width: '100%',
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
+  judgeTitleRow: {
+    position: 'relative',
+    width: '100%',
+    minHeight: 36,
+    justifyContent: 'center',
+  },
   judgeTitle: {
-    color: COLORS.text,
-    fontSize: 18,
+    color: COLORS.primary,
+    fontSize: 28,
     fontWeight: '900',
+    letterSpacing: 2,
     textShadowColor: COLORS.primary,
-    textShadowRadius: 8,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 12,
   },
-  judgeSub: {
-    color: COLORS.success,
-    fontSize: 10,
-    fontWeight: 'bold',
-    marginTop: 4,
+  judgeTitleCentered: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    zIndex: 0,
   },
-  themeBox: {
+  judgeSub: { color: COLORS.textDim, fontSize: 13, marginTop: 4, letterSpacing: 0.5 },
+  themeInline: {
     marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.lg,
     backgroundColor: 'rgba(0,243,255,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(0,243,255,0.4)',
     width: '100%',
   },
-  themeLabel: {
+  themeInlineLabel: {
     color: COLORS.textDim,
     fontSize: 10,
-    marginBottom: 2,
+    letterSpacing: 0.5,
+    marginBottom: 3,
   },
-  themeTitle: {
+  themeInlineTitle: {
     color: COLORS.primary,
-    fontSize: 14,
-    fontWeight: 'bold',
+    fontSize: 13,
+    fontWeight: '800',
   },
-  themeDesc: {
+  themeInlineDesc: {
     color: COLORS.textDim,
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: 10,
+    marginTop: 3,
   },
   judgeStamina: { marginTop: 6 },
   judgeStaminaText: { color: COLORS.textDim, fontSize: 11 },
@@ -647,12 +752,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(191, 0, 255, 0.2)',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: 'rgba(191, 0, 255, 0.5)',
     alignSelf: 'center',
   },
-  demoModeBadgeText: { color: '#bf00ff', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  demoModeBadgeText: { color: COLORS.purple, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
   listState: {
     flex: 1,
     justifyContent: 'center',
@@ -667,25 +772,31 @@ const styles = StyleSheet.create({
   },
   practiceBtn: {
     marginTop: 16,
-    backgroundColor: COLORS.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-  },
-  practiceBtnText: {
-    color: '#000',
-    fontWeight: 'bold',
-    fontSize: 12,
-    textAlign: 'center',
   },
   flatListContent: {
-    padding: 16,
-    paddingTop: 12,
+    padding: Spacing.lg,
+    paddingTop: Spacing.lg,
     paddingBottom: 32,
+  },
+  skeletonList: {
+    padding: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: 32,
+  },
+  skeletonCard: {
+    marginBottom: 16,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: COLORS.cardBg,
+  },
+  skeletonCardInfo: {
+    padding: 12,
   },
   battleCard: {
     backgroundColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     marginBottom: 16,
     overflow: 'hidden',
     borderWidth: 1,
@@ -694,7 +805,21 @@ const styles = StyleSheet.create({
   battleCardImage: {
     width: '100%',
     height: 200,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: COLORS.cardBg,
+  },
+  practiceBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(0,200,180,0.9)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+  },
+  practiceBadgeText: {
+    color: COLORS.bg,
+    fontSize: 11,
+    fontWeight: '700',
   },
   battleCardInfo: {
     padding: 12,
@@ -722,7 +847,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.success,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     alignItems: 'center',
   },
   voteButtonText: {
@@ -739,7 +864,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     backgroundColor: 'rgba(0,0,0,0.6)',
-    borderRadius: 8,
+    borderRadius: Radius.sm,
   },
   backToListBtnText: {
     color: COLORS.text,
@@ -787,24 +912,61 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   noPairsSub: { color: COLORS.textDim, fontSize: 14, textAlign: 'center' },
-  noPairsFooter: {
+  voteLoadingOverlay: {
     position: 'absolute',
     left: 0,
     right: 0,
+    top: '25%',
     bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    zIndex: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  voteLoadingText: {
+    color: COLORS.primary,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  noPairsFooter: {
+    marginTop: 24,
     paddingVertical: 12,
     paddingHorizontal: 16,
     backgroundColor: 'rgba(0,0,0,0.7)',
     alignItems: 'center',
-    zIndex: 10,
+    borderRadius: Radius.md,
   },
   noPairsFooterText: {
     color: COLORS.textDim,
     fontSize: 12,
     textAlign: 'center',
   },
-  photoHalf: { flex: 1, position: 'relative' },
+  voteScrollView: { flex: 1 },
+  voteScrollContent: { paddingBottom: 40, flexGrow: 1 },
+  photoHalf: { flex: 1, minHeight: 200, position: 'relative', justifyContent: 'center', alignItems: 'center' },
+  photoTouchArea: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
   photoImg: { width: '100%', height: '100%' },
+  obeliskFrame: {
+    width: '78%',
+    height: '82%',
+    borderRadius: Radius.lg,
+    padding: 3,
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.4,
+    shadowRadius: 14,
+  },
+  obeliskInner: {
+    flex: 1,
+    borderRadius: Radius.lg - 2,
+    overflow: 'hidden',
+    backgroundColor: '#050509',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
   photoLabelBox: {
     position: 'absolute',
     top: 20,
@@ -879,12 +1041,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(191, 0, 255, 0.25)',
     paddingHorizontal: 12,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: '#bf00ff',
+    borderColor: COLORS.purple,
   },
   demoBadgeText: {
-    color: '#bf00ff',
+    color: COLORS.purple,
     fontSize: 10,
     fontWeight: 'bold',
     letterSpacing: 1,

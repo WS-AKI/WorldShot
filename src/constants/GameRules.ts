@@ -61,3 +61,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
 export function getDefaultGameConfig(): GameConfig {
   return { ...DEFAULT_GAME_CONFIG, adminAddress: getEnvAdminAddress() };
 }
+
+// ---------------------------------------------------------
+// 金銭ルール（constants/GameRules.ts を 1 か所にまとめるため re-export）
+// ---------------------------------------------------------
+export { GAME_RULES } from '../../constants/GameRules';

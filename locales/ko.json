@@ -1,4 +1,14 @@
 {
+  "emptyState": {
+    "joinFirstBattle": "첫 대결에 참가해 보세요!",
+    "joinFirstBattleSub": "승리 기록이 여기에 표시됩니다.",
+    "noBattlesYet": "지금 심사할 대결이 없습니다",
+    "noBattlesYetSub": "연습 모드를 체험하거나 My Battle에서 대결을 시작해 보세요",
+    "connectToVote": "지갑을 연결하고 투표하세요",
+    "connectToVoteSub": "연결하면 심사할 대결이 표시됩니다",
+    "noPrizeYet": "아직 상금 기록이 없습니다",
+    "noPrizeYetSub": "대결에서 승리하면 여기에 표시됩니다"
+  },
   "common": {
     "cancel": "취소",
     "error": "오류",
@@ -16,12 +26,30 @@
     "reportFailed": "신고에 실패했습니다.",
     "networkError": "연결에 문제가 있습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
     "retry": "다시 시도",
-    "offline": "오프라인입니다. 연결을 확인하세요."
+    "offline": "오프라인입니다. 연결을 확인하세요.",
+    "tapToClose": "탭하여 닫기"
+  },
+  "dailyBonus": {
+    "title": "데일리 보너스",
+    "message": "스태미나 회복! 베이비 몬스터 진화 시간 단축"
+  },
+  "wallet": {
+    "errorTitle": "지갑에 연결할 수 없습니다",
+    "errorHint": "Phantom 등 지갑 앱을 열고 WorldShot의 연결 요청을 승인해 주세요.",
+    "retryConnect": "다시 연결"
+  },
+  "camera": {
+    "cancel": "취소",
+    "takePhoto": "촬영",
+    "permissionTitle": "카메라 권한",
+    "permissionMessage": "사진 촬영을 위해 카메라 접근을 허용해 주세요.",
+    "permissionButton": "허용"
   },
   "tabs": {
     "myBattle": "My Battle",
     "judge": "Judge",
     "profile": "Profile",
+    "summon": "Summon",
     "admin": "Admin"
   },
   "home": {
@@ -44,6 +72,7 @@
     "you": "나",
     "rival": "상대",
     "firstTo15": "15표 먼저 따는 쪽이 승리!",
+    "votesFromJudge": "Judge 탭 투표 실시간 반영",
     "sendingTx": "거래 전송 중…",
     "confirmInWallet": "지갑에서 승인",
     "readyToBattle": "대결할 준비 됐어요?",
@@ -63,7 +92,9 @@
     "tierStreet": "STREET SNAP",
     "tierGallery": "ART GALLERY",
     "tierMuseum": "GRAND MUSEUM",
-    "practiceTrial": "온체인 결제 없이 대결 체험"
+    "practiceTrial": "온체인 결제 없이 대결 체험",
+    "battleConnectionLost": "연결 문제로 대결이 종료되었습니다. 결과는 프로필에서 확인하세요.",
+    "resultSaveFailed": "결과를 저장하지 못했습니다. 나중에 프로필에서 확인하세요."
   },
   "judge": {
     "voteToEarn": "투표하고 SKR 받기",
@@ -147,6 +178,7 @@
     "joinTeamModal": "팀 참가",
     "joinTeamSub": "참가할 팀 ID 입력",
     "teamIdPlaceholder": "팀 ID (UUID)",
+    "enterTeamId": "팀 ID를 입력해 주세요.",
     "join": "참가",
     "joinDone": "팀에 참가했습니다.",
     "joinFailed": "참가에 실패했습니다. 팀 ID를 확인하세요.",
@@ -190,14 +222,21 @@
     "french": "Français",
     "korean": "한국어"
   },
+  "languageSelect": {
+    "title": "언어를 선택하세요"
+  },
   "onboarding": {
-    "title1": "WorldShot",
-    "body1": "사진으로 대결하고 SKR을 벌어보세요. 사진으로 배틀하고, 심사위원으로 투표하고, 보상을 받으세요.",
-    "title2": "이용 방법",
-    "body2": "지갑 연결 → 대결 참가 (SOL 또는 SKR) → 다른 사람 사진 심사 → SKR 획득.",
+    "title1": "Snap World",
+    "body1": "사진을 찍어보세요. 한 장의 사진으로 세상과 연결됩니다.",
+    "title2": "Battle & Earn",
+    "body2": "대결에 참가하고 SKR을 벌어보세요. SOL 또는 Seeker Coin으로 참여할 수 있어요.",
+    "title3": "Judge to Win",
+    "body3": "심사위원이 되어 투표하세요. 좋은 사진에 투표할 때마다 SKR 보상을 받아요.",
+    "judgeHint": "대결 점수는 Judge 탭의 투표로 실시간 결정됩니다.",
     "skip": "건너뛰기",
     "next": "다음",
-    "getStarted": "시작하기"
+    "getStarted": "시작하기",
+    "connectWallet": "Connect Wallet"
   },
   "admin": {
     "title": "Syndicate HQ",

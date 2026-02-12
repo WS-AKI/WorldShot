@@ -1,23 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
-  Alert,
   TextInput,
   ActivityIndicator,
   Modal,
   Switch,
+  Alert,
+  Image,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useWallet } from '../../contexts/wallet-context';
 import { useSolanaNetwork } from '../../contexts/solana-network-context';
 import { useLocale, type LocaleCode } from '../../contexts/locale-context';
 import { requestAirdrop } from '../../lib/solana-mwa';
-import { GAME_RULES } from '../../constants/GameRules';
+import { GAME_RULES } from '@/src/constants/GameRules';
 import {
   getProfile,
   getTeam,
@@ -26,6 +27,8 @@ import {
   joinTeam,
   leaveTeam,
   incrementProfileSkr,
+  decrementProfileSkr,
+  claimDailyBonus,
   type ProfileRow,
   type ProfileRank,
 } from '../../lib/supabase-profiles';
@@ -39,18 +42,17 @@ import { refundSOL, solToLamports } from '../../lib/refund-sol';
 import { isRefundFailure } from '../../lib/refund-types';
 import { OPERATOR_WALLET_ADDRESS } from '../../constants/admin';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
-
-const COLORS = {
-  bg: '#050508',
-  cardBg: '#12121a',
-  primary: '#00f3ff',
-  secondary: '#ff0055',
-  success: '#00ff9d',
-  text: '#ffffff',
-  textDim: '#889bb5',
-  border: '#2a2a35',
-  gold: '#ffd700',
-};
+import { useWalletErrorModal } from '../../hooks/useWalletErrorModal';
+import type { WalletErrorKind } from '../../components/WalletErrorModal';
+import { Screen } from '../../components/ui/Screen';
+import { GlassCard } from '../../components/ui/GlassCard';
+import { NeonButton } from '../../components/ui/NeonButton';
+import { SkeletonLine, SkeletonBlock } from '../../components/ui/Skeleton';
+import { FadeInView } from '../../components/ui/FadeInView';
+import { COLORS, Spacing, Radius } from '../../constants/design';
+import { useToast } from '../../components/ui/Toast';
+import { useRouter } from 'expo-router';
+import { getShowDemoButtonLabels, setShowDemoButtonLabels } from '../../lib/demo-ui-prefs';
 
 const RANK_I18N_KEYS: Record<ProfileRank, string> = {
   OBSERVER: 'profile.rankObserver',
@@ -67,7 +69,7 @@ const RANK_DETAILS: { id: string; label: string; conditionKey: string }[] = [
   { id: 'MASTER', label: 'MASTER', conditionKey: 'profile.rankConditionMaster' },
   { id: 'ICON', label: 'ICON', conditionKey: 'profile.rankConditionIcon' },
 ];
-// ProfileRank → 説明モーダル上のランクID（ハイライト用）
+// ProfileRank → rank ID for detail modal highlight
 const RANK_TO_DETAIL_ID: Record<ProfileRank, string> = {
   OBSERVER: 'OBSERVER',
   STREET: 'ROOKIE',
@@ -81,8 +83,9 @@ function shortenAddress(addr: string | null): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
-// ダミーのトランザクション履歴
-const DUMMY_TX_HISTORY = [
+// Sample transaction history for UI
+/** Sample history entries for UI; future: replace with real transaction API */
+const SAMPLE_TX_HISTORY = [
   { id: '1', date: '2026-01-31', action: 'Judge Reward', amount: '+1 SKR' },
   { id: '2', date: '2026-01-30', action: 'Battle Win', amount: '+700 SKR' },
   { id: '3', date: '2026-01-30', action: 'Judge Reward', amount: '+1 SKR' },
@@ -104,9 +107,11 @@ const LOCALE_OPTIONS: { code: LocaleCode; labelKey: string }[] = [
 ];
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const { walletAddress, skrBalance, setSkrBalance, connectWallet: connectWalletCtx, disconnectWallet, refreshBalances } = useWallet();
   const { network, setNetwork, isDevnet, refreshTrigger } = useSolanaNetwork();
   const { locale, setLocale, t } = useLocale();
+  const toast = useToast();
   const [airdropLoading, setAirdropLoading] = useState(false);
   const [airdropToast, setAirdropToast] = useState(false);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
@@ -118,7 +123,25 @@ export default function ProfileScreen() {
   const [joinTeamIdInput, setJoinTeamIdInput] = useState('');
   const [leavingTeam, setLeavingTeam] = useState(false);
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
+
+  const mapWalletErrorKind = (msg: string | undefined): WalletErrorKind => {
+    if (!msg) return 'generic';
+    const m = msg.toLowerCase();
+    if (m.includes('mwa module not available') || m.includes('native modules')) return 'not_available';
+    if (m.includes('reject') || m.includes('cancel') || m.includes('denied') || m.includes('user')) return 'rejected';
+    if (m.includes('no account')) return 'no_account';
+    return 'generic';
+  };
+
+  const { showWalletError, walletErrorModal } = useWalletErrorModal(() => ({
+    title: t('wallet.errorTitle'),
+    hint: t('wallet.errorHint'),
+    retry: t('wallet.retryConnect'),
+    close: t('common.close'),
+  }));
   const [rankModalVisible, setRankModalVisible] = useState(false);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
+  const [showDemoButtonLabels, setShowDemoButtonLabelsState] = useState(true);
   const [searchingBattles, setSearchingBattles] = useState<SearchingBattleRow[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [profileLoadError, setProfileLoadError] = useState(false);
@@ -172,7 +195,7 @@ export default function ProfileScreen() {
       return;
     }
     markSearchingExpiredAfter24h().then((n) => {
-      if (n > 0) console.log('[Profile] marked', n, 'searching battles as expired');
+      if (__DEV__ && n > 0) console.log('[Profile] marked', n, 'searching battles as expired');
     });
     getMySearchingBattles(walletAddress).then(setSearchingBattles);
   }, [walletAddress]);
@@ -180,6 +203,31 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (walletAddress?.trim() && refreshTrigger > 0) refreshBalances();
   }, [refreshTrigger, walletAddress, refreshBalances]);
+
+  // ログインボーナス: Profile タブフォーカス時に1日1回（Judge で受け取っていなければここで）
+  useFocusEffect(
+    useCallback(() => {
+      if (!walletAddress?.trim()) return;
+      claimDailyBonus(walletAddress).then((r) => {
+        if (r.claimed) {
+          toast.show(t('dailyBonus.message'), { title: t('dailyBonus.title') });
+          loadProfile();
+        }
+      });
+    }, [walletAddress, toast, t, loadProfile])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getShowDemoButtonLabels().then((visible) => {
+        if (active) setShowDemoButtonLabelsState(visible);
+      });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   const refreshSearchingBattles = () => {
     if (walletAddress?.trim()) getMySearchingBattles(walletAddress).then(setSearchingBattles);
@@ -200,7 +248,7 @@ export default function ProfileScreen() {
             const ok = await cancelBattle(battleId);
             if (!ok) {
               setCancellingId(null);
-              Alert.alert(t('common.error'), t('profile.cancelFailed'));
+              toast.show(t('profile.cancelFailed'), { title: t('common.error') });
               return;
             }
             const battle = searchingBattles.find((b) => b.id === battleId);
@@ -215,17 +263,17 @@ export default function ProfileScreen() {
               setCancellingId(null);
               if (isRefundFailure(refundResult)) {
                 const msg = refundResult.error.message || t('profile.refundFailed');
-                Alert.alert(t('profile.refundFailed'), msg);
+                toast.show(msg, { title: t('profile.refundFailed') });
               } else {
                 refreshSearchingBattles();
-                Alert.alert(t('profile.cancelDone'), t('profile.cancelDoneWithRefund'));
+                toast.show(t('profile.cancelDoneWithRefund'), { title: t('profile.cancelDone') });
                 return;
               }
             } else {
               setCancellingId(null);
             }
             refreshSearchingBattles();
-            Alert.alert(t('profile.cancelDone'), t('profile.cancelDoneSub'));
+            toast.show(t('profile.cancelDoneSub'), { title: t('profile.cancelDone') });
           },
         },
       ]
@@ -236,36 +284,48 @@ export default function ProfileScreen() {
   const wins = profile?.wins ?? 0;
   const winRate = totalBattles > 0 ? Math.round((wins / totalBattles) * 100) : 0;
   const rank: ProfileRank = profile?.rank ?? 'OBSERVER';
+  const nextRankThreshold =
+    rank === 'OBSERVER' ? 3 :
+    rank === 'STREET' ? 10 :
+    rank === 'STUDIO' ? 30 :
+    rank === 'GALLERY' ? 100 :
+    null;
+  const winsToNextRank = nextRankThreshold == null ? 0 : Math.max(0, nextRankThreshold - wins);
+  const rankProgressPct = nextRankThreshold == null ? 100 : Math.min(100, Math.round((wins / nextRankThreshold) * 100));
 
   const onCreateTeam = async () => {
-    if (!walletAddress?.trim()) return Alert.alert(t('common.error'), t('profile.connectWalletFirst'));
-    
+    if (!walletAddress?.trim()) {
+      toast.show(t('profile.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
     const inputTeamName = teamName.trim();
     if (!inputTeamName) {
-      return Alert.alert(t('common.error'), t('profile.enterTeamName'));
+      toast.show(t('profile.enterTeamName'), { title: t('common.error') });
+      return;
     }
-    
     const fee = GAME_RULES.TEAM_CREATION_FEE;
     if (skrBalance < fee) {
-      return Alert.alert(t('profile.insufficientBalance'), t('profile.teamCreationFee', { fee: String(fee), current: String(skrBalance) }));
+      toast.show(t('profile.teamCreationFee', { fee: String(fee), current: String(skrBalance) }), { title: t('profile.insufficientBalance') });
+      return;
     }
     
     setCreatingTeam(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     
     try {
-      // 1. チーム作成 (INSERT) + 作成者をリーダーとして即加入 (UPDATE profiles.team_id)
+      // 1. Create team (INSERT) + add creator as leader (UPDATE profiles.team_id)
       const res = await createTeamAndJoinLeader(inputTeamName, walletAddress);
       if (!res) {
         setCreatingTeam(false);
-        return Alert.alert(t('common.error'), t('profile.teamCreateFailed'));
+        toast.show(t('profile.teamCreateFailed'), { title: t('common.error') });
+        return;
       }
 
-      // 2. 支払い (SKR を減らす) + 運営ウォレットに手数料をプール
+      // 2. Deduct SKR + pool fee to operator wallet
       setSkrBalance((prev) => prev - fee);
       await incrementProfileSkr(OPERATOR_WALLET_ADDRESS, fee);
 
-      // 3. UI 更新（プロフィール再取得で team_id 反映、チーム名・メンバー数表示）
+      // 3. Refresh profile for team_id, team name, member count
       const p = await getProfile(walletAddress);
       setProfile(p ?? null);
       if (p?.team_id) {
@@ -275,10 +335,10 @@ export default function ProfileScreen() {
         setMemberCount(count);
       }
 
-      Alert.alert(t('profile.teamCreated', { name: inputTeamName, fee: String(fee) }));
+      toast.show(t('profile.teamCreated', { name: inputTeamName, fee: String(fee) }));
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('profile.teamCreateFailed');
-      Alert.alert(t('common.error'), msg);
+      toast.show(msg, { title: t('common.error') });
     } finally {
       setCreatingTeam(false);
     }
@@ -291,8 +351,14 @@ export default function ProfileScreen() {
 
   const onJoinTeamSubmit = async () => {
     const tid = joinTeamIdInput.trim();
-    if (!tid) return Alert.alert(t('common.error'), t('profile.teamIdPlaceholder'));
-    if (!walletAddress?.trim()) return Alert.alert(t('common.error'), t('profile.connectWalletFirst'));
+    if (!tid) {
+      toast.show(t('profile.teamIdPlaceholder'), { title: t('common.error') });
+      return;
+    }
+    if (!walletAddress?.trim()) {
+      toast.show(t('profile.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
     setJoinModalVisible(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const ok = await joinTeam(walletAddress, tid);
@@ -303,16 +369,16 @@ export default function ProfileScreen() {
         getTeam(p.team_id).then((team) => team && setTeamName(team.name));
         getTeamMemberCount(p.team_id).then(setMemberCount);
       }
-      Alert.alert(t('profile.joinDone'));
+      toast.show(t('profile.joinDone'));
     } else {
-      Alert.alert(t('common.error'), t('profile.joinFailed'));
+      toast.show(t('profile.joinFailed'), { title: t('common.error') });
     }
   };
 
   const onInviteMember = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (profile?.team_id) {
-      Alert.alert(t('profile.inviteMember'), t('profile.inviteCopy', { id: profile.team_id }));
+      toast.show(t('profile.inviteCopy', { id: profile.team_id }), { title: t('profile.inviteMember') });
     }
   };
 
@@ -343,9 +409,9 @@ export default function ProfileScreen() {
                 setTeamName('');
                 setMemberCount(0);
               }
-              Alert.alert(t('profile.leaveDone'));
+              toast.show(t('profile.leaveDone'));
             } else {
-              Alert.alert(t('common.error'), t('profile.leaveFailed'));
+              toast.show(t('profile.leaveFailed'), { title: t('common.error') });
             }
           },
         },
@@ -355,30 +421,64 @@ export default function ProfileScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <Screen>
         <View style={styles.header}>
-          <Text style={styles.title}>{t('profile.myProfile')}</Text>
+          <SkeletonLine width={160} height={24} />
+          <SkeletonLine width={120} height={12} style={{ marginTop: 8 }} delay={80} />
         </View>
-        <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>{t('profile.loading')}</Text>
+        <View style={styles.skeletonContent}>
+          <View style={styles.skeletonSection}>
+            <SkeletonLine width="40%" height={14} />
+            <View style={styles.skeletonCard}>
+              <SkeletonBlock width={48} height={48} delay={100} />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <SkeletonLine width="70%" height={16} delay={120} />
+                <SkeletonLine width="50%" height={12} style={{ marginTop: 8 }} delay={180} />
+              </View>
+            </View>
+          </View>
+          <View style={styles.skeletonSection}>
+            <SkeletonLine width={80} height={14} delay={60} />
+            <SkeletonBlock width="100%" height={56} delay={140} />
+          </View>
+          <View style={styles.skeletonSection}>
+            <SkeletonLine width={100} height={14} delay={100} />
+            <View style={styles.skeletonCard}>
+              <SkeletonLine width="90%" height={14} delay={160} />
+              <SkeletonLine width="60%" height={12} style={{ marginTop: 8 }} delay={200} />
+            </View>
+          </View>
         </View>
-      </SafeAreaView>
+      </Screen>
     );
   }
 
   const onConnectWallet = async () => {
-    const { ok, message } = await connectWalletCtx();
-    if (ok) {
-      await refreshBalances();
-    } else if (message) {
-      Alert.alert(t('home.connectError'), message);
+    try {
+      const { ok, message } = await connectWalletCtx();
+      if (ok) {
+        await refreshBalances();
+      } else {
+        showWalletError({
+          message: message ?? undefined,
+          kind: mapWalletErrorKind(message),
+          onRetry: onConnectWallet,
+        });
+      }
+    } catch (e) {
+      if (__DEV__) console.error(e);
+      showWalletError({
+        message: e instanceof Error ? e.message : undefined,
+        kind: 'generic',
+        onRetry: onConnectWallet,
+      });
     }
   };
 
   if (!walletAddress?.trim()) {
     return (
-      <SafeAreaView style={styles.container}>
+      <Screen>
+        <FadeInView>
         <View style={styles.header}>
           <Text style={styles.title}>{t('profile.myProfile')}</Text>
           <Text style={styles.subtitle}>{t('profile.playerStats')}</Text>
@@ -387,16 +487,18 @@ export default function ProfileScreen() {
           <Text style={styles.emptyWalletIcon}>👤</Text>
           <Text style={styles.emptyWalletTitle}>{t('profile.walletNotConnected')}</Text>
           <Text style={styles.emptyWalletText}>{t('profile.connectToSeeRank')}</Text>
-          <TouchableOpacity style={styles.emptyWalletBtn} onPress={onConnectWallet} activeOpacity={0.9}>
-            <Text style={styles.emptyWalletBtnText}>{t('common.connectWallet')}</Text>
-          </TouchableOpacity>
+          <NeonButton onPress={onConnectWallet}>{t('common.connectWallet')}</NeonButton>
         </View>
-      </SafeAreaView>
+        {walletErrorModal}
+        </FadeInView>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <Screen>
+      {walletErrorModal}
+      <FadeInView>
       <View style={styles.header}>
         <Text style={styles.title}>{t('profile.myProfile')}</Text>
         <Text style={styles.subtitle}>{t('profile.playerStats')}</Text>
@@ -410,7 +512,182 @@ export default function ProfileScreen() {
       )}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={styles.section}>
-          <View style={styles.languageCard}>
+          <Text style={styles.sectionTitle}>{t('profile.record')}</Text>
+          <GlassCard style={styles.winRateCard}>
+            <Text style={styles.winRateValue}>{winRate}%</Text>
+            <Text style={styles.winRateLabel}>{t('home.winRate')}</Text>
+          </GlassCard>
+          <View style={styles.statsRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>{totalBattles}</Text>
+              <Text style={styles.statLabel}>{t('profile.totalBattles')}</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statValue, { color: COLORS.success }]}>{wins}</Text>
+              <Text style={styles.statLabel}>{t('profile.wins')}</Text>
+            </View>
+          </View>
+        </View>
+        <View style={styles.section}>
+          <View style={styles.rankTitleRow}>
+            <Text style={styles.sectionTitle}>{t('profile.rank')}</Text>
+            <TouchableOpacity
+              style={styles.rankDetailsLink}
+              onPress={() => setRankModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.rankDetailsLinkText}>{t('profile.rankDetails')}</Text>
+            </TouchableOpacity>
+          </View>
+          <GlassCard style={styles.rankCard}>
+            <Text style={styles.rankValue}>{t(RANK_I18N_KEYS[rank]) ?? rank}</Text>
+          </GlassCard>
+          <GlassCard style={styles.rankProgressCard}>
+            <View style={styles.rankProgressHeader}>
+              <Text style={styles.rankProgressTitle}>{t('profile.nextRank')}</Text>
+              <Text style={styles.rankProgressMeta}>{rankProgressPct}%</Text>
+            </View>
+            <View style={styles.rankProgressTrack}>
+              <View style={[styles.rankProgressFill, { width: `${rankProgressPct}%` }]} />
+            </View>
+            <Text style={styles.rankProgressSub}>
+              {nextRankThreshold == null
+                ? t('profile.nextRankTop100')
+                : winsToNextRank === 0
+                  ? t('profile.nextRankReady')
+                  : t('profile.winsToGo', { count: String(winsToNextRank) })}
+            </Text>
+          </GlassCard>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('profile.wallet')}</Text>
+          <GlassCard style={styles.walletCard}>
+            <Text style={styles.walletAddress} selectable>
+              {shortenAddress(walletAddress)}
+            </Text>
+            <Text style={styles.skrBalance}>🪙 {skrBalance} SKR</Text>
+            <View style={styles.walletActionsRow}>
+              <TouchableOpacity
+                style={styles.walletActionBtn}
+                onPress={() => setHistoryModalVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.walletActionIcon}>📋</Text>
+                <Text style={styles.walletActionText}>{t('profile.history')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.walletActionBtn}
+                onPress={() =>
+                  toast.show(t('profile.withdrawBeta'), { title: t('profile.withdraw') })
+                }
+                activeOpacity={0.8}
+              >
+                <Text style={styles.walletActionIcon}>↗️</Text>
+                <Text style={styles.walletActionText}>{t('profile.withdraw')}</Text>
+              </TouchableOpacity>
+            </View>
+          </GlassCard>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('home.readyToBattle')}</Text>
+          <View style={styles.quickActionsRow}>
+            <TouchableOpacity
+              style={styles.quickActionBtn}
+              onPress={() => router.push('/(tabs)')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.quickActionTitle}>{t('tabs.myBattle')}</Text>
+              <Text style={styles.quickActionSub}>{t('home.entry')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.quickActionBtn}
+              onPress={() => router.push('/(tabs)/judge')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.quickActionTitle}>{t('tabs.judge')}</Text>
+              <Text style={styles.quickActionSub}>{t('judge.vote')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {searchingBattles.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('profile.matchingWait')}</Text>
+            <Text style={styles.searchingHint}>{t('profile.matchingHint')}</Text>
+            {searchingBattles.map((b) => (
+              <View key={b.id} style={styles.searchingBattleRow}>
+                <Text style={styles.searchingBattleId} numberOfLines={1}>{b.id}</Text>
+                <Text style={styles.searchingBattleMeta}>{b.mode ?? '—'} / {Number(b.amount_sol) > 0 ? `${b.amount_sol} SOL` : 'SKR'} paid</Text>
+                <TouchableOpacity
+                  style={[styles.cancelBattleBtn, cancellingId === b.id && styles.cancelBattleBtnDisabled]}
+                  onPress={() => onCancelBattle(b.id)}
+                  disabled={cancellingId !== null}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.cancelBattleBtnText}>
+                    {cancellingId === b.id ? t('profile.cancelling') : t('profile.cancelBattle')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('profile.myTeam')}</Text>
+          <Text style={styles.teamHint}>{t('profile.teamDemoHint')}</Text>
+          {profile?.team_id ? (
+            <>
+              <GlassCard style={styles.teamCard}>
+                <Text style={styles.teamCardLabel}>{t('profile.myTeamCard')}</Text>
+                <Text style={styles.teamName}>{teamName || '—'}</Text>
+                <Text style={styles.teamMemberCount}>{t('profile.members')}: {memberCount}</Text>
+                <Text style={styles.teamWinRate}>Win rate: {winRate}%</Text>
+              </GlassCard>
+              <NeonButton onPress={onInviteMember}>{t('profile.inviteMember')}</NeonButton>
+              <TouchableOpacity
+                style={[styles.leaveTeamBtn, leavingTeam && styles.btnDisabled]}
+                onPress={onLeaveTeam}
+                activeOpacity={0.8}
+                disabled={leavingTeam}
+              >
+                <Text style={styles.leaveTeamBtnText}>
+                  {leavingTeam ? t('profile.leaving') : t('profile.leaveTeam')}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <GlassCard style={styles.teamPlaceholder}>
+                <Text style={styles.teamPlaceholderText}>{t('profile.notInTeam')}</Text>
+              </GlassCard>
+              <Text style={styles.teamCreationFeeHint}>
+                {t('profile.createCost', { fee: String(GAME_RULES.TEAM_CREATION_FEE) })}
+              </Text>
+              <View style={styles.createJoinRow}>
+                <TextInput
+                  style={styles.teamNameInput}
+                  placeholder={t('profile.teamNamePlaceholder')}
+                  placeholderTextColor={COLORS.textDim}
+                  value={teamName}
+                  onChangeText={setTeamName}
+                />
+                <NeonButton
+                  onPress={onCreateTeam}
+                  disabled={creatingTeam}
+                >
+                  {creatingTeam ? t('profile.creating') : t('profile.createTeam')}
+                </NeonButton>
+              </View>
+              <NeonButton onPress={openJoinModal}>{t('profile.joinTeam')}</NeonButton>
+            </>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <GlassCard style={styles.languageCard}>
             <View style={styles.languageCardHeader}>
               <Text style={styles.languageCardIcon}>🌐</Text>
               <View style={styles.languageCardTitleWrap}>
@@ -439,227 +716,98 @@ export default function ProfileScreen() {
                 );
               })}
             </View>
-          </View>
-        </View>
-        <View style={styles.section}>
-          <View style={styles.rankTitleRow}>
-            <Text style={styles.sectionTitle}>{t('profile.rank')}</Text>
-            <TouchableOpacity
-              style={styles.rankInfoBtn}
-              onPress={() => setRankModalVisible(true)}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <Text style={styles.rankInfoIcon}>?</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.rankDetailsLink}
-              onPress={() => setRankModalVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.rankDetailsLinkText}>{t('profile.rankDetails')}</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.rankCard}>
-            <Text style={styles.rankValue}>{t(RANK_I18N_KEYS[rank]) ?? rank}</Text>
-          </View>
+          </GlassCard>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('profile.wallet')}</Text>
-          <View style={styles.walletCard}>
-            <Text style={styles.walletAddress} selectable>
-              {shortenAddress(walletAddress)}
+          <TouchableOpacity
+            style={styles.advancedToggleBtn}
+            onPress={() => setShowAdvancedOptions((p) => !p)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.advancedToggleText}>
+              {showAdvancedOptions ? t('profile.hideDeveloperOptions') : t('profile.showDeveloperOptions')}
             </Text>
-            <Text style={styles.skrBalance}>🪙 {skrBalance} SKR</Text>
-            <View style={styles.walletActionsRow}>
-              <TouchableOpacity
-                style={styles.walletActionBtn}
-                onPress={() => setHistoryModalVisible(true)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.walletActionIcon}>📋</Text>
-                <Text style={styles.walletActionText}>{t('profile.history')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.walletActionBtn}
-                onPress={() =>
-                  Alert.alert(
-                    t('profile.withdraw'),
-                    t('profile.withdrawBeta'),
-                  )
-                }
-                activeOpacity={0.8}
-              >
-                <Text style={styles.walletActionIcon}>↗️</Text>
-                <Text style={styles.walletActionText}>{t('profile.withdraw')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('profile.developerOptions')}</Text>
-          <View style={styles.developerCard}>
-            <View style={styles.developerRow}>
-              <Text style={styles.developerLabel}>{t('profile.solanaNetwork')}</Text>
-              <View style={styles.developerBadgeWrap}>
-                <View style={[styles.developerBadge, isDevnet ? styles.developerBadgeDevnet : styles.developerBadgeMainnet]}>
-                  <Text style={styles.developerBadgeText}>{isDevnet ? 'Devnet' : 'Mainnet-beta'}</Text>
+          </TouchableOpacity>
+          {showAdvancedOptions && (
+            <>
+              <Text style={styles.sectionTitle}>{t('profile.developerOptions')}</Text>
+              <GlassCard style={styles.developerCard}>
+                <View style={styles.developerRow}>
+                  <View style={styles.developerLabelWrap}>
+                    <Text style={styles.developerLabel}>Show demo button labels</Text>
+                    <Text style={styles.developerSubLabel}>Hide for clean video capture</Text>
+                  </View>
+                  <Switch
+                    value={showDemoButtonLabels}
+                    onValueChange={(v) => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setShowDemoButtonLabelsState(v);
+                      void setShowDemoButtonLabels(v);
+                    }}
+                    trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                    thumbColor={COLORS.text}
+                  />
                 </View>
-                <Switch
-                  value={isDevnet}
-                  onValueChange={(v) => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    const next = v ? 'devnet' : 'mainnet-beta';
-                    setNetwork(next);
-                    disconnectWallet();
-                    Alert.alert(
-                      t('profile.networkSwitched'),
-                      t('profile.networkSwitchedReconnect'),
-                      [{ text: t('common.close'), style: 'default' }]
-                    );
-                  }}
-                  trackColor={{ false: COLORS.border, true: COLORS.secondary }}
-                  thumbColor={COLORS.text}
-                />
-              </View>
-            </View>
-            {isDevnet && walletAddress?.trim() && (
-              <TouchableOpacity
-                style={[styles.getTestSolBtn, airdropLoading && styles.getTestSolBtnDisabled]}
-                onPress={async () => {
-                  if (airdropLoading || !walletAddress?.trim()) return;
-                  setAirdropLoading(true);
-                  try {
-                    await requestAirdrop(walletAddress);
-                    setAirdropToast(true);
-                    setTimeout(() => setAirdropToast(false), 2800);
-                    refreshBalances();
-                  } catch (e) {
-                    const msg = e instanceof Error ? e.message : String(e);
-                    Alert.alert(t('common.error'), msg);
-                  } finally {
-                    setAirdropLoading(false);
-                  }
-                }}
-                disabled={airdropLoading}
-                activeOpacity={0.8}
-              >
-                {airdropLoading ? (
-                  <ActivityIndicator size="small" color="#000" />
-                ) : (
-                  <Text style={styles.getTestSolBtnText}>{t('profile.getTestSol')}</Text>
+                <View style={styles.developerRow}>
+                  <Text style={styles.developerLabel}>{t('profile.solanaNetwork')}</Text>
+                  <View style={styles.developerBadgeWrap}>
+                    <View style={[styles.developerBadge, isDevnet ? styles.developerBadgeDevnet : styles.developerBadgeMainnet]}>
+                      <Text style={styles.developerBadgeText}>{isDevnet ? 'Devnet' : 'Mainnet-beta'}</Text>
+                    </View>
+                    <Switch
+                      value={isDevnet}
+                      onValueChange={(v) => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        const next = v ? 'devnet' : 'mainnet-beta';
+                        setNetwork(next);
+                        disconnectWallet();
+                        toast.show(t('profile.networkSwitchedReconnect'), { title: t('profile.networkSwitched') });
+                      }}
+                      trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                      thumbColor={COLORS.text}
+                    />
+                  </View>
+                </View>
+                {isDevnet && walletAddress?.trim() && (
+                  <TouchableOpacity
+                    style={[styles.getTestSolBtn, airdropLoading && styles.getTestSolBtnDisabled]}
+                    onPress={async () => {
+                      if (airdropLoading || !walletAddress?.trim()) return;
+                      setAirdropLoading(true);
+                      try {
+                        await requestAirdrop(walletAddress);
+                        setAirdropToast(true);
+                        setTimeout(() => setAirdropToast(false), 2800);
+                        refreshBalances();
+                      } catch (e) {
+                        const msg = e instanceof Error ? e.message : String(e);
+                        toast.show(msg, { title: t('common.error') });
+                      } finally {
+                        setAirdropLoading(false);
+                      }
+                    }}
+                    disabled={airdropLoading}
+                    activeOpacity={0.8}
+                  >
+                    {airdropLoading ? (
+                      <ActivityIndicator size="small" color="#000" />
+                    ) : (
+                      <Text style={styles.getTestSolBtnText}>{t('profile.getTestSol')}</Text>
+                    )}
+                  </TouchableOpacity>
                 )}
-              </TouchableOpacity>
-            )}
-          </View>
-          {airdropToast && (
-            <View style={styles.airdropToast}>
-              <Text style={styles.airdropToastText}>✓ {t('profile.airdropSuccess')}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('profile.record')}</Text>
-          <View style={styles.winRateCard}>
-            <Text style={styles.winRateValue}>{winRate}%</Text>
-            <Text style={styles.winRateLabel}>{t('home.winRate')}</Text>
-          </View>
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{totalBattles}</Text>
-              <Text style={styles.statLabel}>{t('profile.totalBattles')}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statValue, { color: COLORS.success }]}>{wins}</Text>
-              <Text style={styles.statLabel}>{t('profile.wins')}</Text>
-            </View>
-          </View>
-        </View>
-
-        {searchingBattles.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t('profile.matchingWait')}</Text>
-            <Text style={styles.searchingHint}>{t('profile.matchingHint')}</Text>
-            {searchingBattles.map((b) => (
-              <View key={b.id} style={styles.searchingBattleRow}>
-                <Text style={styles.searchingBattleId} numberOfLines={1}>{b.id}</Text>
-                <Text style={styles.searchingBattleMeta}>{b.mode ?? '—'} / {Number(b.amount_sol) > 0 ? `${b.amount_sol} SOL` : 'SKR'} 支払い</Text>
-                <TouchableOpacity
-                  style={[styles.cancelBattleBtn, cancellingId === b.id && styles.cancelBattleBtnDisabled]}
-                  onPress={() => onCancelBattle(b.id)}
-                  disabled={cancellingId !== null}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.cancelBattleBtnText}>
-                    {cancellingId === b.id ? t('profile.cancelling') : t('profile.cancelBattle')}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('profile.myTeam')}</Text>
-          <Text style={styles.teamHint}>{t('profile.teamDemoHint')}</Text>
-          {profile?.team_id ? (
-            <>
-              <View style={styles.teamCard}>
-                <Text style={styles.teamCardLabel}>{t('profile.myTeamCard')}</Text>
-                <Text style={styles.teamName}>{teamName || '—'}</Text>
-                <Text style={styles.teamMemberCount}>{t('profile.members')}: {memberCount}</Text>
-                <Text style={styles.teamWinRate}>勝率: {winRate}%</Text>
-              </View>
-              <TouchableOpacity style={styles.inviteBtn} onPress={onInviteMember} activeOpacity={0.8}>
-                <Text style={styles.inviteBtnText}>{t('profile.inviteMember')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.leaveTeamBtn, leavingTeam && styles.btnDisabled]}
-                onPress={onLeaveTeam}
-                activeOpacity={0.8}
-                disabled={leavingTeam}
-              >
-                <Text style={styles.leaveTeamBtnText}>
-                  {leavingTeam ? t('profile.leaving') : t('profile.leaveTeam')}
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <View style={styles.teamPlaceholder}>
-                <Text style={styles.teamPlaceholderText}>{t('profile.notInTeam')}</Text>
-              </View>
-              <Text style={styles.teamCreationFeeHint}>
-                {t('profile.createCost', { fee: String(GAME_RULES.TEAM_CREATION_FEE) })}
-              </Text>
-              <View style={styles.createJoinRow}>
-                <TextInput
-                  style={styles.teamNameInput}
-                  placeholder={t('profile.teamNamePlaceholder')}
-                  placeholderTextColor={COLORS.textDim}
-                  value={teamName}
-                  onChangeText={setTeamName}
-                />
-                <TouchableOpacity
-                  style={[styles.createTeamBtn, creatingTeam && styles.btnDisabled]}
-                  onPress={onCreateTeam}
-                  activeOpacity={0.8}
-                  disabled={creatingTeam}
-                >
-                  <Text style={styles.createTeamBtnText}>
-                    {creatingTeam ? t('profile.creating') : t('profile.createTeam')}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <TouchableOpacity style={styles.joinTeamBtn} onPress={openJoinModal} activeOpacity={0.8}>
-                <Text style={styles.joinTeamBtnText}>{t('profile.joinTeam')}</Text>
-              </TouchableOpacity>
+              </GlassCard>
+              {airdropToast && (
+                <View style={styles.airdropToast}>
+                  <Text style={styles.airdropToastText}>✓ {t('profile.airdropSuccess')}</Text>
+                </View>
+              )}
             </>
           )}
         </View>
       </ScrollView>
+      </FadeInView>
 
       <Modal transparent visible={joinModalVisible} animationType="slide">
         <View style={styles.modalOverlay}>
@@ -678,9 +826,7 @@ export default function ProfileScreen() {
               <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setJoinModalVisible(false)}>
                 <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalOkBtn} onPress={onJoinTeamSubmit}>
-                <Text style={styles.modalOkText}>{t('profile.join')}</Text>
-              </TouchableOpacity>
+              <NeonButton onPress={onJoinTeamSubmit}>{t('profile.join')}</NeonButton>
             </View>
           </View>
         </View>
@@ -688,7 +834,7 @@ export default function ProfileScreen() {
 
       <Modal transparent visible={rankModalVisible} animationType="slide">
         <View style={styles.modalOverlay}>
-          <View style={styles.rankModalContent}>
+          <GlassCard style={styles.rankModalContent}>
             <Text style={styles.modalTitle}>{t('profile.myProfile')} — {t('profile.rank')}</Text>
             <Text style={styles.modalSubtitle}>{t('profile.rankDetails')}</Text>
             <View style={styles.rankList}>
@@ -714,7 +860,7 @@ export default function ProfileScreen() {
             >
               <Text style={styles.modalCloseBtnText}>{t('common.close')}</Text>
             </TouchableOpacity>
-          </View>
+          </GlassCard>
         </View>
       </Modal>
 
@@ -724,7 +870,7 @@ export default function ProfileScreen() {
             <Text style={styles.modalTitle}>{t('profile.transactionHistory')}</Text>
             <Text style={styles.modalSubtitle}>{t('profile.skrHistory')}</Text>
             <ScrollView style={styles.historyList}>
-              {DUMMY_TX_HISTORY.map((tx) => (
+              {SAMPLE_TX_HISTORY.map((tx) => (
                 <View key={tx.id} style={styles.historyRow}>
                   <View style={styles.historyLeft}>
                     <Text style={styles.historyAction}>{tx.action}</Text>
@@ -750,22 +896,41 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg, paddingTop: 28 },
   header: {
-    padding: 20,
-    paddingTop: 12,
+    padding: Spacing.xl,
+    paddingTop: Spacing.lg,
     borderBottomWidth: 1,
-    borderColor: COLORS.border,
+    borderBottomColor: COLORS.border,
   },
-  title: { color: COLORS.text, fontSize: 24, fontWeight: '900' },
-  subtitle: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
+  title: {
+    color: COLORS.primary,
+    fontSize: 28,
+    fontWeight: '900',
+    letterSpacing: 2,
+    textShadowColor: COLORS.primary,
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 12,
+  },
+  subtitle: { color: COLORS.textDim, fontSize: 13, marginTop: 4, letterSpacing: 0.5 },
   loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
   loadingText: { color: COLORS.textDim },
+  skeletonContent: { flex: 1, padding: 16 },
+  skeletonSection: { marginBottom: 24 },
+  skeletonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(5,5,8,0.9)',
+  },
   emptyWalletBox: {
     flex: 1,
     justifyContent: 'center',
@@ -788,8 +953,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   emptyWalletBtnText: { color: '#000', fontWeight: '900', fontSize: 16, letterSpacing: 1 },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 100 },
+  scroll: { flex: 1, paddingVertical: Spacing.lg },
+  scrollContent: { padding: Spacing.lg, paddingBottom: 100 },
   section: { marginBottom: 24 },
   sectionTitle: {
     color: COLORS.primary,
@@ -837,8 +1002,6 @@ const styles = StyleSheet.create({
   languageChipText: { color: COLORS.textDim, fontSize: 14, fontWeight: '600', flex: 1 },
   languageChipTextActive: { color: COLORS.primary },
   rankTitleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 },
-  rankInfoBtn: { padding: 4 },
-  rankInfoIcon: { color: COLORS.primary, fontSize: 16, fontWeight: 'bold' },
   rankDetailsLink: { marginLeft: 4 },
   rankDetailsLinkText: { color: COLORS.primary, fontSize: 12, fontWeight: '600' },
   rankModalContent: { backgroundColor: COLORS.cardBg, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: COLORS.border, maxWidth: '90%' },
@@ -862,6 +1025,29 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.5,
   },
+  rankProgressCard: {
+    marginTop: 10,
+    backgroundColor: 'rgba(0,243,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,243,255,0.3)',
+    borderRadius: 12,
+    padding: 14,
+  },
+  rankProgressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rankProgressTitle: { color: COLORS.text, fontSize: 12, fontWeight: '700' },
+  rankProgressMeta: { color: COLORS.primary, fontSize: 12, fontWeight: '900' },
+  rankProgressTrack: {
+    marginTop: 8,
+    height: 8,
+    backgroundColor: COLORS.border,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  rankProgressFill: {
+    height: '100%',
+    backgroundColor: COLORS.primary,
+  },
+  rankProgressSub: { color: COLORS.textDim, fontSize: 12, marginTop: 8 },
   walletCard: {
     backgroundColor: COLORS.cardBg,
     padding: 16,
@@ -877,8 +1063,19 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     padding: 16,
   },
+  advancedToggleBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: COLORS.cardBg,
+  },
+  advancedToggleText: { color: COLORS.textDim, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   developerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  developerLabelWrap: { flex: 1, paddingRight: 12 },
   developerLabel: { color: COLORS.textDim, fontSize: 14, fontWeight: '600' },
+  developerSubLabel: { color: COLORS.textDim, fontSize: 12, marginTop: 2, opacity: 0.8 },
   developerBadgeWrap: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   developerBadge: {
     paddingHorizontal: 10,
@@ -888,7 +1085,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   developerBadgeMainnet: { backgroundColor: 'rgba(0, 243, 255, 0.2)', borderWidth: 1, borderColor: COLORS.primary },
-  developerBadgeDevnet: { backgroundColor: 'rgba(192, 57, 43, 0.3)', borderWidth: 1, borderColor: '#c0392b' },
+  developerBadgeDevnet: { backgroundColor: 'rgba(192, 57, 43, 0.3)', borderWidth: 1, borderColor: COLORS.secondary },
   developerBadgeText: { color: COLORS.text, fontSize: 12, fontWeight: '800' },
   getTestSolBtn: {
     backgroundColor: COLORS.primary,
@@ -909,11 +1106,11 @@ const styles = StyleSheet.create({
   },
   airdropToastText: { color: '#000', fontWeight: '800', fontSize: 13 },
   skrBalance: {
-    color: '#FFD700',
+    color: COLORS.gold,
     fontSize: 28,
     marginTop: 8,
     fontWeight: '900',
-    textShadowColor: '#FFD700',
+    textShadowColor: COLORS.gold,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
   },
@@ -940,6 +1137,23 @@ const styles = StyleSheet.create({
   },
   statValue: { color: COLORS.text, fontSize: 28, fontWeight: '900' },
   statLabel: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
+  quickActionsRow: { flexDirection: 'row', gap: 12 },
+  quickActionBtn: {
+    flex: 1,
+    backgroundColor: 'rgba(0,243,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,243,255,0.3)',
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  quickActionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.4 },
+  quickActionSub: { color: COLORS.primary, fontSize: 12, marginTop: 6, fontWeight: '700' },
   searchingHint: { color: COLORS.textDim, fontSize: 11, marginBottom: 10 },
   searchingBattleRow: {
     backgroundColor: COLORS.cardBg,
@@ -1025,12 +1239,12 @@ const styles = StyleSheet.create({
   },
   inviteBtnText: { color: '#000', fontWeight: 'bold', fontSize: 16 },
   leaveTeamBtn: {
-    backgroundColor: '#cc2244',
+    backgroundColor: COLORS.secondary,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#aa0022',
+    borderColor: COLORS.secondary,
   },
   leaveTeamBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: 24 },

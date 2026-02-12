@@ -2,19 +2,14 @@ import 'react-native-get-random-values';
 import { Buffer } from 'buffer';
 global.Buffer = Buffer;
 
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  StyleSheet, 
-  Text, 
-  View, 
-  TouchableOpacity, 
-  ScrollView, 
-  Alert, 
-  SafeAreaView, 
-  StatusBar, 
-  Modal, 
-  Image, 
-  ActivityIndicator 
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  Image,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
@@ -22,29 +17,49 @@ import * as Haptics from 'expo-haptics';
 
 // Solana Mobile Stack (SMS) - Mobile Wallet Adapter
 import { createAndSignTransaction } from '../../lib/solana-mwa';
-// Supabase: 写真アップロード & バトルDB
+// Supabase: photo upload & battle DB
 import { uploadBattlePhoto } from '../../lib/supabase-storage';
-import { insertBattle, updateBattleResult } from '../../lib/supabase-battles';
+import {
+  insertBattle,
+  updateBattleResult,
+  getOneSearchingBattleForMatchmaking,
+  updateBattleWithPlayer2,
+  fillBattleWithBot,
+  getBattleStatus,
+  BOT_OPPONENT_PHOTO_URL,
+} from '../../lib/supabase-battles';
 import { getMonthlyTheme } from '../../lib/supabase-themes';
 import { getProfile } from '../../lib/supabase-profiles';
+import { getMyMonsters, type MonsterRow } from '../../lib/supabase-monsters';
+import { getMonsterImage } from '../../src/utils/monsterAssets';
+import { IS_DEMO_MODE } from '../../src/config/gameConfig';
 import { useWallet } from '../../contexts/wallet-context';
+import { usePartner } from '../../contexts/partner-context';
 import { useLocale } from '../../contexts/locale-context';
 import { PracticeResultModal } from '../../components/PracticeResultModal';
+import { VictoryOverlay } from '../../components/VictoryOverlay';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 
-import { COLORS } from '../../constants/design';
+import { COLORS, Spacing, Radius } from '../../constants/design';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
 import { PressableScale } from '../../components/PressableScale';
-import SplashIcon from '../../assets/images/splash-icon.png';
-
-// --- 🖼️ デモ用画像 ---
-const DEMO_IMAGES = [
-  "https://images.unsplash.com/photo-1514525253440-b393452e8d26?w=600&q=80",
-  "https://images.unsplash.com/photo-1496442226666-8d4a0e62e6e9?w=600&q=80",
-  "https://images.unsplash.com/photo-1542051841857-5f90071e7989?w=600&q=80",
-  "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=600&q=80",
-  "https://images.unsplash.com/photo-1551098888-c579435b699c?w=600&q=80",
-];
+import { ConcentricCircleLogo } from '@/components/ConcentricCircleLogo';
+import { Screen } from '../../components/ui/Screen';
+import { GlassCard } from '../../components/ui/GlassCard';
+import { NeonButton } from '../../components/ui/NeonButton';
+import { FadeInView } from '../../components/ui/FadeInView';
+import { useWalletErrorModal } from '../../hooks/useWalletErrorModal';
+import type { WalletErrorKind } from '../../components/WalletErrorModal';
+import { useToast } from '../../components/ui/Toast';
+import { CameraCaptureOverlay } from '../../components/CameraCaptureOverlay';
+import {
+  HomeBattleCard,
+  HomeSearchingBox,
+  HomeModeCards,
+  EntryModal,
+} from '../../components/home';
+import { LiveTicker } from '../../components/LiveTicker';
 
 const RATES: Record<string, { sol: number; skr: number; name: string }> = { 
   STREET:  { sol: 0.01, skr: 500, name: 'STREET SNAP' },
@@ -52,11 +67,62 @@ const RATES: Record<string, { sol: number; skr: number; name: string }> = {
   MUSEUM:  { sol: 0.20, skr: 10000, name: 'GRAND MUSEUM' }
 };
 
-// プレイヤーのステータス型定義
+// Player stats type
 type PlayerStats = {
   shooter: { wins: number; battles: number; rate: number; rank: string };
   judge: { correct: number; total: number; rate: number; rank: string };
 };
+
+// Monster types for partner display
+type MonsterType = 'FIRE' | 'WATER' | 'FOREST' | 'EGG' | 'SHADOW' | 'LIGHT';
+type MonsterMood = 'HAPPY' | 'NORMAL' | 'HUNGRY' | 'SLEEPY';
+
+type Monster = {
+  id: string;
+  name: string;
+  imageUri: string;
+  level: number;
+  type: MonsterType;
+  mood: MonsterMood;
+  currentExp: number;
+  nextLevelExp: number;
+  status?: 'EGG' | 'BABY' | 'HATCHED' | 'ADULT';
+};
+
+// Color by monster type
+const getMonsterTypeColor = (type: MonsterType) => {
+  switch (type) {
+    case 'FIRE':
+      return '#FF5555';
+    case 'WATER':
+      return '#5555FF';
+    case 'FOREST':
+      return '#55AA55';
+    case 'SHADOW':
+      return '#A020F0';
+    case 'LIGHT':
+      return '#FFD700';
+    default:
+      return '#999';
+  }
+};
+
+const VALID_MOODS: MonsterMood[] = ['HAPPY', 'NORMAL', 'HUNGRY', 'SLEEPY'];
+function mapMonsterRowToMonster(row: MonsterRow): Monster {
+  const mood: MonsterMood = (row.mood && VALID_MOODS.includes(row.mood as MonsterMood)) ? (row.mood as MonsterMood) : 'NORMAL';
+  const name = row.name?.trim() || (row.status === 'EGG' ? 'Mystery Egg' : 'Unknown');
+  return {
+    id: row.id,
+    name,
+    imageUri: row.image_url || '',
+    level: row.level ?? 1,
+    type: row.type as MonsterType,
+    mood,
+    currentExp: row.current_exp ?? 0,
+    nextLevelExp: row.next_level_exp ?? 100,
+    status: row.status ?? 'EGG',
+  };
+}
 
 const TIER_KEYS: Record<string, string> = {
   STREET: 'home.tierStreet',
@@ -64,9 +130,74 @@ const TIER_KEYS: Record<string, string> = {
   MUSEUM: 'home.tierMuseum',
 };
 
+/** 属性相性ごとの報酬ボーナス（報酬係数）。勝敗には一切影響させない。 */
+type BattleMode = 'STREET' | 'GALLERY' | 'MUSEUM';
+
+const ELEMENT_MATCH_BONUS: Record<
+  BattleMode,
+  Partial<
+    Record<
+      Exclude<MonsterType, 'EGG'>,
+      { winBonus: number; loseBonus: number }
+    >
+  >
+> = {
+  STREET: {
+    FIRE: { winBonus: 0.05, loseBonus: 0.02 },
+    LIGHT: { winBonus: 0.05, loseBonus: 0.02 },
+  },
+  GALLERY: {
+    WATER: { winBonus: 0.05, loseBonus: 0.02 },
+    FOREST: { winBonus: 0.05, loseBonus: 0.02 },
+  },
+  MUSEUM: {
+    LIGHT: { winBonus: 0.05, loseBonus: 0.02 },
+    SHADOW: { winBonus: 0.05, loseBonus: 0.02 },
+  },
+};
+
+const MAX_BONUS_MULTIPLIER = 0.08; // 属性＋進化ボーナスの合計上限（+8%）
+
+const getStageBonus = (status?: Monster['status']): { winBonus: number; loseBonus: number } => {
+  if (status === 'ADULT') {
+    return { winBonus: 0.03, loseBonus: 0.02 };
+  }
+  if (status === 'BABY' || status === 'HATCHED') {
+    return { winBonus: 0.0, loseBonus: 0.01 };
+  }
+  return { winBonus: 0, loseBonus: 0 };
+};
+
+const computeRewardMultiplier = (
+  mode: BattleMode | null,
+  partner: Monster | null,
+  didWin: boolean
+): number => {
+  if (!mode || !partner) return 1;
+
+  let bonus = 0;
+
+  // 属性相性ボーナス（EGG 以外）
+  if (partner.type !== 'EGG') {
+    const elemBonus = ELEMENT_MATCH_BONUS[mode]?.[partner.type];
+    if (elemBonus) {
+      bonus += didWin ? elemBonus.winBonus : elemBonus.loseBonus;
+    }
+  }
+
+  // 進化段階ボーナス
+  const stageBonus = getStageBonus(partner.status);
+  bonus += didWin ? stageBonus.winBonus : stageBonus.loseBonus;
+
+  if (bonus > MAX_BONUS_MULTIPLIER) bonus = MAX_BONUS_MULTIPLIER;
+
+  return 1 + bonus;
+};
+
 export default function App() {
   const router = useRouter();
   const { t } = useLocale();
+  const toast = useToast();
   const {
     walletAddress,
     solBalance,
@@ -83,6 +214,44 @@ export default function App() {
   });
 
   const [rivalStats, setRivalStats] = useState<PlayerStats | null>(null);
+
+  // --- 🐉 相棒モンスター（複数所持から activeMonsterId で選択、未選択時は先頭） ---
+  const { activeMonsterId } = usePartner();
+  const [partner, setPartner] = useState<Monster | null>(null);
+
+  const loadPartner = useCallback(async () => {
+    if (!walletAddress?.trim()) {
+      setPartner(null);
+      return;
+    }
+    const list = await getMyMonsters(walletAddress);
+    const chosen = activeMonsterId
+      ? list.find((m) => m.id === activeMonsterId) ?? list[0]
+      : list[0];
+    setPartner(chosen ? mapMonsterRowToMonster(chosen) : null);
+  }, [walletAddress, activeMonsterId]);
+
+  useEffect(() => {
+    loadPartner();
+  }, [loadPartner]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPartner();
+    }, [loadPartner])
+  );
+
+  const handlePetMonster = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const messages = [
+      t('home.partnerLookingAtYou', { name: partner?.name ?? t('home.partnerDefaultName') }),
+      t('home.partnerHappy', { name: partner?.name ?? t('home.partnerDefaultName') }),
+      t('home.partnerBattleReady', { name: partner?.name ?? t('home.partnerDefaultName') }),
+    ];
+    const randomMsg = messages[Math.floor(Math.random() * messages.length)];
+    toast.show(randomMsg, { title: t('home.partnerTitle') });
+  };
+
   const [inMatch, setInMatch] = useState(false); 
   const [isSearching, setIsSearching] = useState(false); 
   
@@ -98,39 +267,301 @@ export default function App() {
   const [resultModalVisible, setResultModalVisible] = useState(false);
   const [resultWin, setResultWin] = useState(false);
   const [resultPrizeSkr, setResultPrizeSkr] = useState(0);
+  const [victoryOverlayVisible, setVictoryOverlayVisible] = useState(false);
   const [walletConnectedToast, setWalletConnectedToast] = useState(false);
   const [themeLoadError, setThemeLoadError] = useState(false);
+  const [showCameraOverlay, setShowCameraOverlay] = useState(false);
+  const [matchmakingPhase, setMatchmakingPhase] = useState<'payment' | 'matching'>('payment');
+  const [opponentPhotoUrl, setOpponentPhotoUrl] = useState<string | null>(null);
+  const [isRealMatch, setIsRealMatch] = useState<boolean>(false);
   const finishBattleCalledRef = useRef(false);
+  const pollFailCountRef = useRef(0);
+  const POLL_FAIL_THRESHOLD = 5;
 
+  /** MWA のエラーメッセージをユーザー向け種別にマッピング */
+  const mapWalletErrorKind = (msg: string | undefined): WalletErrorKind => {
+    if (!msg) return 'generic';
+    const m = msg.toLowerCase();
+    if (m.includes('mwa module not available') || m.includes('native modules')) return 'not_available';
+    if (m.includes('reject') || m.includes('cancel') || m.includes('denied') || m.includes('user')) return 'rejected';
+    if (m.includes('no account')) return 'no_account';
+    return 'generic';
+  };
+
+  const { showWalletError, walletErrorModal } = useWalletErrorModal(() => ({
+    title: t('wallet.errorTitle'),
+    hint: t('wallet.errorHint'),
+    retry: t('wallet.retryConnect'),
+    close: t('common.close'),
+  }));
+
+  // リアルバトル: DB のジャッジ投票をポーリングして表示（Judge タブの投票と連動）
+  // 練習モード: デモ用にクライアント側でスコアをシミュレーション
+  const POLL_INTERVAL_MS = 1600;
   useEffect(() => {
+    if (!inMatch) return;
+
+    const isRealBattle = !!currentBattleId && !practiceMode;
+
+    if (isRealBattle) {
+      let cancelled = false;
+      pollFailCountRef.current = 0;
+      const poll = async () => {
+        if (cancelled || !currentBattleId) return;
+        try {
+          const b = await getBattleStatus(currentBattleId);
+          if (cancelled) return;
+          pollFailCountRef.current = 0;
+          if (!b) return;
+          setMyVotes(b.my_votes);
+          setOppVotes(b.opp_votes);
+          if (b.status === 'completed' && b.result != null) {
+            finishBattleCalledRef.current = true;
+            setInMatch(false);
+            setCurrentBattleId(null);
+            setOpponentPhotoUrl(null);
+            const didWin = b.result === 'WIN';
+            setResultWin(didWin);
+
+            const baseWin = 900;
+            const baseLose = 100;
+            const multiplier = computeRewardMultiplier(
+              (selectedMode ?? 'STREET') as BattleMode,
+              partner,
+              didWin
+            );
+            const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
+            setResultPrizeSkr(prize);
+
+            if (didWin && !practiceMode) {
+              setVictoryOverlayVisible(true);
+            }
+
+            if (didWin) {
+              setSkrBalance((p: number) => p + prize);
+              setMyStats((prev) => ({
+                ...prev,
+                shooter: {
+                  ...prev.shooter,
+                  wins: prev.shooter.wins + 1,
+                  battles: prev.shooter.battles + 1,
+                  rate: Math.round(((prev.shooter.wins + 1) / (prev.shooter.battles + 1)) * 100),
+                },
+              }));
+            } else {
+              setMyStats((prev) => ({
+                ...prev,
+                shooter: {
+                  ...prev.shooter,
+                  battles: prev.shooter.battles + 1,
+                  rate: Math.round((prev.shooter.wins / (prev.shooter.battles + 1)) * 100),
+                },
+              }));
+            }
+            setResultModalVisible(true);
+            return;
+          }
+          if (b.my_votes >= 15 || b.opp_votes >= 15) {
+            const isWin = b.my_votes >= b.opp_votes;
+            finishBattleCalledRef.current = true;
+            try {
+              await updateBattleResult({
+                battle_id: currentBattleId,
+                result: isWin ? 'WIN' : 'LOSE',
+                my_votes: b.my_votes,
+                opp_votes: b.opp_votes,
+              });
+            } catch {
+              toast.show(t('home.resultSaveFailed'), { title: t('common.error') });
+            }
+            setCurrentBattleId(null);
+            setInMatch(false);
+            setOpponentPhotoUrl(null);
+            setResultWin(isWin);
+            const baseWin = 900;
+            const baseLose = 100;
+            const multiplier = computeRewardMultiplier(
+              (selectedMode ?? 'STREET') as BattleMode,
+              partner,
+              isWin
+            );
+            const prize = Math.round((isWin ? baseWin : baseLose) * multiplier);
+            setResultPrizeSkr(prize);
+
+            if (isWin && !practiceMode) {
+              setVictoryOverlayVisible(true);
+            }
+
+            if (isWin) {
+              setSkrBalance((p: number) => p + prize);
+              setMyStats((prev) => ({
+                ...prev,
+                shooter: {
+                  ...prev.shooter,
+                  wins: prev.shooter.wins + 1,
+                  battles: prev.shooter.battles + 1,
+                  rate: Math.round(((prev.shooter.wins + 1) / (prev.shooter.battles + 1)) * 100),
+                },
+              }));
+            } else {
+              setMyStats((prev) => ({
+                ...prev,
+                shooter: {
+                  ...prev.shooter,
+                  battles: prev.shooter.battles + 1,
+                  rate: Math.round((prev.shooter.wins / (prev.shooter.battles + 1)) * 100),
+                },
+              }));
+            }
+            setResultModalVisible(true);
+          }
+        } catch {
+          if (cancelled) return;
+          pollFailCountRef.current += 1;
+          if (pollFailCountRef.current >= POLL_FAIL_THRESHOLD) {
+            finishBattleCalledRef.current = true;
+            setInMatch(false);
+            setCurrentBattleId(null);
+            setOpponentPhotoUrl(null);
+            toast.show(t('home.battleConnectionLost'), { title: t('common.error') });
+          }
+        }
+      };
+      const id = setInterval(poll, POLL_INTERVAL_MS);
+      poll();
+      return () => {
+        cancelled = true;
+        clearInterval(id);
+      };
+    }
+
+    // 練習モード: デモ用シミュレーション（スコアはDBに保存しない）
     const interval = setInterval(() => {
-      if(inMatch) {
-        if(Math.random() > 0.5) setMyVotes(p => p + 1);
-        if(Math.random() > 0.5) setOppVotes(p => p + 1);
-        if(myVotes >= 15 || oppVotes >= 15) finishBattle();
-      }
+      if (!inMatch) return;
+      if (Math.random() > 0.5) setMyVotes((p) => p + 1);
+      if (Math.random() > 0.5) setOppVotes((p) => p + 1);
     }, 800);
     return () => clearInterval(interval);
-  }, [inMatch, myVotes, oppVotes]);
+  }, [inMatch, currentBattleId, practiceMode, toast, t]);
+
+  // リアルバトル用: タイムアウト（約25秒）で強制的に結果を確定
+  useEffect(() => {
+    if (!inMatch || practiceMode || !currentBattleId) return;
+
+    const TIMEOUT_MS = 25000;
+    const timeoutId = setTimeout(async () => {
+      if (finishBattleCalledRef.current) return;
+      try {
+        const b = await getBattleStatus(currentBattleId);
+        if (!b || b.status === 'completed') return;
+
+        const my = b.my_votes;
+        const opp = b.opp_votes;
+
+        let didWin: boolean;
+        if (my === opp) {
+          didWin = Math.random() > 0.5;
+        } else {
+          didWin = my > opp;
+        }
+
+        finishBattleCalledRef.current = true;
+        try {
+          await updateBattleResult({
+            battle_id: currentBattleId,
+            result: didWin ? 'WIN' : 'LOSE',
+            my_votes: my,
+            opp_votes: opp,
+          });
+        } catch {
+          toast.show(t('home.resultSaveFailed'), { title: t('common.error') });
+        }
+
+        setCurrentBattleId(null);
+        setInMatch(false);
+        setOpponentPhotoUrl(null);
+        setResultWin(didWin);
+
+        const baseWin = 900;
+        const baseLose = 100;
+        const multiplier = computeRewardMultiplier(
+          (selectedMode ?? 'STREET') as BattleMode,
+          partner,
+          didWin
+        );
+        const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
+        setResultPrizeSkr(prize);
+
+        if (didWin && !practiceMode) {
+          setVictoryOverlayVisible(true);
+        }
+
+        if (didWin) {
+          setSkrBalance((p: number) => p + prize);
+          setMyStats((prev) => ({
+            ...prev,
+            shooter: {
+              ...prev.shooter,
+              wins: prev.shooter.wins + 1,
+              battles: prev.shooter.battles + 1,
+              rate: Math.round(
+                ((prev.shooter.wins + 1) / (prev.shooter.battles + 1)) * 100
+              ),
+            },
+          }));
+        } else {
+          setMyStats((prev) => ({
+            ...prev,
+            shooter: {
+              ...prev.shooter,
+              battles: prev.shooter.battles + 1,
+              rate: Math.round(
+                (prev.shooter.wins / (prev.shooter.battles + 1)) * 100
+              ),
+            },
+          }));
+        }
+        setResultModalVisible(true);
+      } catch {
+        if (!finishBattleCalledRef.current) {
+          toast.show(t('home.battleConnectionLost'), { title: t('common.error') });
+          setInMatch(false);
+          setCurrentBattleId(null);
+          setOpponentPhotoUrl(null);
+        }
+      }
+    }, TIMEOUT_MS);
+
+    return () => clearTimeout(timeoutId);
+  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, toast, t, setSkrBalance, setMyStats]);
+
+  // 練習モードで 15 点に達したら結果表示
+  useEffect(() => {
+    if (inMatch && practiceMode && (myVotes >= 15 || oppVotes >= 15)) {
+      finishBattle();
+    }
+  }, [inMatch, practiceMode, myVotes, oppVotes]);
 
   // ウォレット接続時にプロフィールから戦績を取得
   useEffect(() => {
     if (!walletAddress?.trim()) return;
-    getProfile(walletAddress).then((p) => {
-      if (!p) return;
-      const battles = p.battles_count ?? 0;
-      const wins = p.wins ?? 0;
-      const rate = battles > 0 ? Math.round((wins / battles) * 100) : 0;
-      setMyStats((prev) => ({
-        ...prev,
-        shooter: {
-          wins,
-          battles,
-          rate,
-          rank: p.rank ?? '—',
-        },
-      }));
-    });
+    getProfile(walletAddress)
+      .then((p) => {
+        if (!p) return;
+        const battles = p.battles_count ?? 0;
+        const wins = p.wins ?? 0;
+        const rate = battles > 0 ? Math.round((wins / battles) * 100) : 0;
+        setMyStats((prev) => ({
+          ...prev,
+          shooter: {
+            wins,
+            battles,
+            rate,
+            rank: p.rank ?? '—',
+          },
+        }));
+      })
+      .catch(() => {});
   }, [walletAddress]);
 
   // 今月のテーマ（バトル用ヘッダー表示）
@@ -160,25 +591,46 @@ export default function App() {
   }, [fetchMonthlyTheme]);
 
   const connectWallet = async () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch {
+      // ハプティック非対応時は無視
+    }
     try {
       const { ok, message } = await connectWalletCtx();
       if (!ok) {
-        Alert.alert(t('home.connectError'), message ?? t('home.connectFailed'));
+        showWalletError({
+          message: message ?? undefined,
+          kind: mapWalletErrorKind(message),
+          onRetry: connectWallet,
+        });
         return;
+      }
+      try {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {
+        // ignore
       }
       await refreshBalances();
       setWalletConnectedToast(true);
       setTimeout(() => setWalletConnectedToast(false), 2800);
     } catch (e) {
-      console.error(e);
-      Alert.alert(t('home.connectError'), t('home.connectFailed'));
+      if (__DEV__) console.error(e);
+      showWalletError({
+        message: e instanceof Error ? e.message : t('home.connectFailed'),
+        kind: 'generic',
+        onRetry: connectWallet,
+      });
     }
   };
 
-  const handleCamera = async () => {
-    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.5 });
-    if (!result.canceled) setMyPhotoUri(result.assets[0].uri);
+  const handleOpenCamera = () => {
+    setShowCameraOverlay(true);
+  };
+
+  const handleCameraCapture = (uri: string) => {
+    setMyPhotoUri(uri);
+    setShowCameraOverlay(false);
   };
 
   const handleGallery = async () => {
@@ -187,7 +639,10 @@ export default function App() {
   };
 
   const handleEntry = (modeKey: string, practice: boolean = false) => {
-    if (!walletAddress && !practice) return Alert.alert(t('common.error'), t('home.connectWalletFirst'));
+    if (!walletAddress && !practice) {
+      toast.show(t('home.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
     setSelectedMode(modeKey);
     setMyPhotoUri(null);
     setPracticeMode(practice);
@@ -195,7 +650,10 @@ export default function App() {
   };
 
   const payEntry = async (currency: 'SOL' | 'SKR') => {
-    if (!myPhotoUri) return Alert.alert(t('common.error'), t('home.selectPhotoFirst'));
+    if (!myPhotoUri) {
+      toast.show(t('home.selectPhotoFirst'), { title: t('common.error') });
+      return;
+    }
     if (!selectedMode) return;
 
     setIsSearching(true);
@@ -206,18 +664,26 @@ export default function App() {
       const amount = currency === 'SOL' ? rate.sol : rate.skr;
       const modeForInsert = selectedMode === 'MUSEUM' ? 'WORLD' : selectedMode;
 
-      // 練習モード: オンチェーン送金・DB INSERT は行わず、ローカルだけで疑似バトル
+      // 練習モード: オンチェーン送金はスキップするが、Supabase に保存してジャッジキューに載せる
       if (practiceMode) {
-        setIsSearching(false);
-        finishBattleCalledRef.current = false;
-        setInMatch(true);
-        setMyVotes(0);
-        setOppVotes(0);
-        setRivalStats({
-          shooter: { wins: 0, battles: 0, rate: myStats.shooter.rate + (Math.floor(Math.random() * 10) - 5), rank: myStats.shooter.rank },
-          judge: { correct: 0, total: 0, rate: 0, rank: '-' },
+        const creatorAddr = walletAddress ?? 'practice-user';
+        const photoUrl = await uploadBattlePhoto(myPhotoUri, creatorAddr);
+        const inserted = await insertBattle({
+          creator_address: creatorAddr,
+          mode: modeForInsert as 'STREET' | 'GALLERY' | 'WORLD',
+          amount_sol: 0,
+          photo_url: photoUrl,
+          tx_signature: 'demo-sig',
+          status: 'active',
+          tier: 'street',
         });
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setIsSearching(false);
+        if (inserted) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          toast.show(t('home.practiceUploadedToJudge'), { title: t('common.success') });
+        } else {
+          toast.show(t('home.txOrUploadFailed'), { title: t('common.error') });
+        }
         return;
       }
 
@@ -225,11 +691,16 @@ export default function App() {
       if (!walletAddress) throw new Error('Wallet not connected');
       const photoUrl = await uploadBattlePhoto(myPhotoUri, walletAddress);
 
-      // 2. エントリー料を SOL / SKR で送金（Devnet）
-      const signature = await createAndSignTransaction({
-        currency,
-        amount,
-      });
+      // 2. エントリー料を SOL / SKR で送金（Devnet）。デモモード時は仮想SKRで署名スキップ
+      let signature: string;
+      if (IS_DEMO_MODE) {
+        signature = 'demo-sig-virtual-skr';
+      } else {
+        signature = await createAndSignTransaction({
+          currency,
+          amount,
+        });
+      }
 
       // 3. バトルを DB に登録
       const inserted = await insertBattle({
@@ -239,60 +710,96 @@ export default function App() {
         photo_url: photoUrl,
         tx_signature: signature,
       });
-      if (inserted) setCurrentBattleId(inserted.id);
-
+      if (!inserted) throw new Error('Failed to create battle');
+      setCurrentBattleId(inserted.id);
       await refreshBalances();
-      startMatchmaking();
+      setMatchmakingPhase('matching');
+      await startMatchmaking({
+        photoUrl,
+        battleId: inserted.id,
+        mode: modeForInsert as 'STREET' | 'GALLERY' | 'WORLD',
+      });
     } catch (error) {
-      console.error(error);
-      Alert.alert(t('home.paymentError'), error instanceof Error ? error.message : t('home.txOrUploadFailed'));
+      if (__DEV__) console.error(error);
+      toast.show(error instanceof Error ? error.message : t('home.txOrUploadFailed'), { title: t('home.paymentError') });
       setIsSearching(false);
+      setMatchmakingPhase('payment');
     }
   };
 
-  const startMatchmaking = async () => {
-    // setIsSearching(true); // payEntryですでにtrueにしているので不要
+  const startMatchmaking = async (params: {
+    photoUrl: string;
+    battleId: string;
+    mode: 'STREET' | 'GALLERY' | 'WORLD';
+  }) => {
+    const searchStart = Date.now();
+    const { photoUrl, battleId, mode } = params;
+    const walletAddr = walletAddress ?? '';
+    let resolvedOpponentPhotoUrl: string | null = null;
+    let matchedWithRealPlayer = false;
 
-    // payEntry で
-    // const signature = await SolanaService.createAndSignTransaction(amount);
-    // があったが、startMatchmaking ではそれと入れ替えるサンプル
+    try {
+      const found = await getOneSearchingBattleForMatchmaking(walletAddr, mode);
+      if (found) {
+        const claimed = await updateBattleWithPlayer2(found.id, walletAddr, photoUrl);
+        if (claimed) {
+          const ourUpdated = await updateBattleWithPlayer2(battleId, found.creator_address, found.photo_url);
+          if (ourUpdated) {
+            resolvedOpponentPhotoUrl = found.photo_url;
+            matchedWithRealPlayer = true;
+          }
+        }
+      }
+    } catch {
+      // Fallback to Bot on any error
+    }
 
-    // 引数amountはこの関数では扱われていないので、signatureの想定例だけ記す
-    // もし signature受け取りが必要なら startMatchmaking(signature) とする
+    if (resolvedOpponentPhotoUrl === null) {
+      const botResult = await fillBattleWithBot(battleId);
+      if (botResult.ok) resolvedOpponentPhotoUrl = BOT_OPPONENT_PHOTO_URL;
+    }
 
-    // ここでは signature を受け取ったことにして何か処理をしたい場合の例:
-    // 例: signatureの内容を記録したりログ出したりなど
+    const elapsed = Date.now() - searchStart;
+    const minDisplayMs = 2000;
+    if (elapsed < minDisplayMs) {
+      await new Promise((r) => setTimeout(r, minDisplayMs - elapsed));
+    }
 
-    // ここを signature取得・利用部分と見なして記述
-    // const signature = await SolanaService.createAndSignTransaction(amount); // ← payEntryへ移動済
-
-    // signatureの利用（例: ログ or マッチメイキング開始通知）
-    // signatureが必要であれば、引数で受け取る形に↓
-    // 例: const startMatchmaking = async (signature: string) => { ... }
-    // 今回はsignature利用例のみ挿入
-    // console.log("Received transaction signature:", signature);
-
-    setTimeout(() => {
-      setIsSearching(false);
-      finishBattleCalledRef.current = false;
-      setInMatch(true);
-      setMyVotes(0);
-      setOppVotes(0);
-
-      setRivalStats({
-        shooter: { wins: 0, battles: 0, rate: myStats.shooter.rate + (Math.floor(Math.random()*10)-5), rank: myStats.shooter.rank },
-        judge: { correct: 0, total: 0, rate: 0, rank: '-' }
-      });
-      
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }, 2000);
+    setOpponentPhotoUrl(resolvedOpponentPhotoUrl);
+    setIsRealMatch(matchedWithRealPlayer);
+    setMatchmakingPhase('payment');
+    setIsSearching(false);
+    finishBattleCalledRef.current = false;
+    setInMatch(true);
+    setMyVotes(0);
+    setOppVotes(0);
+    setRivalStats({
+      shooter: {
+        wins: 0,
+        battles: 0,
+        rate: myStats.shooter.rate + (Math.floor(Math.random() * 10) - 5),
+        rank: myStats.shooter.rank,
+      },
+      judge: { correct: 0, total: 0, rate: 0, rank: '-' },
+    });
+    try {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      // ignore
+    }
   };
   const finishBattle = async () => {
     if (finishBattleCalledRef.current) return;
     finishBattleCalledRef.current = true;
 
     const isWin = myVotes >= oppVotes;
-    const prizeSkr = isWin && !practiceMode ? 900 : isWin && practiceMode ? 0 : 100;
+
+    const baseWin = 900;
+    const baseLose = 100;
+    const multiplier = !practiceMode
+      ? computeRewardMultiplier((selectedMode ?? 'STREET') as BattleMode, partner, isWin)
+      : 1;
+    const prizeSkr = isWin && !practiceMode ? Math.round(baseWin * multiplier) : isWin && practiceMode ? 0 : baseLose;
 
     if (currentBattleId && !practiceMode) {
       await updateBattleResult({
@@ -306,7 +813,7 @@ export default function App() {
     setInMatch(false);
 
     if (isWin && !practiceMode) {
-      setSkrBalance((p: number) => p + 900);
+      setSkrBalance((p: number) => p + prizeSkr);
       setMyStats(prev => ({
         ...prev,
         shooter: { ...prev.shooter, wins: prev.shooter.wins + 1, battles: prev.shooter.battles + 1, rate: Math.round(((prev.shooter.wins + 1) / (prev.shooter.battles + 1)) * 100) }
@@ -318,9 +825,14 @@ export default function App() {
       }));
     }
 
+    setOpponentPhotoUrl(null);
+    setIsRealMatch(false);
     setResultWin(isWin);
     setResultPrizeSkr(prizeSkr);
     setResultModalVisible(true);
+    if (isWin && !practiceMode) {
+      setVictoryOverlayVisible(true);
+    }
   };
 
   const onResultModalClose = () => {
@@ -336,33 +848,62 @@ export default function App() {
     setInMatch(true);
   };
 
-  // --- UI Components ---
-  // (ここは変更がないため省略せずにそのまま残します)
-  
-  const renderStatsCard = () => (
-    <View style={styles.statsContainer}>
-      <View style={styles.statBlock}>
-        <Text style={styles.statLabel}>{t('home.shooterRank')}</Text>
-        <Text style={[styles.statRank, {color: COLORS.primary}]}>{myStats.shooter.rank}</Text>
-        <Text style={styles.statRate}>{t('home.winRate')}: {myStats.shooter.rate}%</Text>
-        <View style={styles.statBarBg}><View style={[styles.statBarFill, {width: `${myStats.shooter.rate}%`, backgroundColor: COLORS.primary}]}/></View>
-      </View>
-      <View style={styles.divider}/>
-      <View style={styles.statBlock}>
-        <Text style={styles.statLabel}>{t('home.judgeRank')}</Text>
-        <Text style={[styles.statRank, {color: COLORS.success}]}>{myStats.judge.rank}</Text>
-        <Text style={styles.statRate}>{t('home.accuracy')}: {myStats.judge.rate}%</Text>
-        <View style={styles.statBarBg}><View style={[styles.statBarFill, {width: `${myStats.judge.rate}%`, backgroundColor: COLORS.success}]}/></View>
-      </View>
-    </View>
+  useFocusEffect(
+    useCallback(() => {
+      if (!currentBattleId || !inMatch) return;
+      getBattleStatus(currentBattleId)
+        .then((b) => {
+          if (b?.status !== 'completed' || b.result == null) return;
+          setMyVotes(b.my_votes);
+          setOppVotes(b.opp_votes);
+          const didWin = b.result === 'WIN';
+          setResultWin(didWin);
+
+          const baseWin = 900;
+          const baseLose = 100;
+          const multiplier = computeRewardMultiplier(
+            (selectedMode ?? 'STREET') as BattleMode,
+            partner,
+            didWin
+          );
+          const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
+          setResultPrizeSkr(prize);
+          setInMatch(false);
+          setCurrentBattleId(null);
+          setOpponentPhotoUrl(null);
+          if (didWin) {
+            setSkrBalance((p: number) => p + prize);
+            setMyStats((prev) => ({
+              ...prev,
+              shooter: {
+                ...prev.shooter,
+                wins: prev.shooter.wins + 1,
+                battles: prev.shooter.battles + 1,
+                rate: Math.round(((prev.shooter.wins + 1) / (prev.shooter.battles + 1)) * 100),
+              },
+            }));
+          } else {
+            setMyStats((prev) => ({
+              ...prev,
+              shooter: {
+                ...prev.shooter,
+                battles: prev.shooter.battles + 1,
+                rate: Math.round((prev.shooter.wins / (prev.shooter.battles + 1)) * 100),
+              },
+            }));
+          }
+          setResultModalVisible(true);
+          finishBattleCalledRef.current = true;
+        })
+        .catch(() => {});
+    }, [currentBattleId, inMatch])
   );
 
   const renderHome = () => (
     <ScrollView style={styles.scroll}>
+      <LiveTicker />
       <View style={styles.hero}>
-        <View style={styles.heroLogoRing}>
-          <Image source={SplashIcon} style={styles.heroLogo} resizeMode="contain" />
-        </View>
+        <ConcentricCircleLogo size={100} marginBottom={14} />
         <Text style={styles.heroTitle}>{t('home.heroTitle')}</Text>
         <Text style={styles.heroTagline}>{t('home.heroTagline')}</Text>
         <View style={styles.heroEventPill}>
@@ -384,117 +925,151 @@ export default function App() {
       {!walletAddress ? (
         <View style={styles.connectSection}>
           <Text style={styles.quickStartTitle}>{t('home.tryFirst')}</Text>
-          <PressableScale
-            style={styles.practiceFirstBtn}
-            onPress={() => handleEntry('STREET', true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('home.practiceMode')}
-          >
-            <Text style={styles.practiceFirstBtnText}>{t('home.practiceMode')}</Text>
-            <Text style={styles.practiceFirstBtnSub}>{t('home.practiceModeSub')}</Text>
-          </PressableScale>
+          <GlassCard style={styles.practiceFirstCard}>
+            <PressableScale
+              style={styles.practiceFirstBtn}
+              onPress={() => handleEntry('STREET', true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.practiceMode')}
+            >
+              <Text style={styles.practiceFirstBtnText}>{t('home.practiceMode')}</Text>
+              <Text style={styles.practiceFirstBtnSub}>{t('home.practiceModeSub')}</Text>
+            </PressableScale>
+          </GlassCard>
           <View style={styles.connectDivider}>
             <View style={styles.connectDividerLine} />
             <Text style={styles.connectDividerText}>{t('common.or')}</Text>
             <View style={styles.connectDividerLine} />
           </View>
           <Text style={styles.connectHint}>{t('home.connectHint')}</Text>
-          <PressableScale
-            style={styles.connectBtn}
-            onPress={connectWallet}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.connectWallet')}
-          >
-            <Text style={styles.btnText}>{t('common.connectWallet')}</Text>
-          </PressableScale>
+          <NeonButton onPress={connectWallet}>
+            {t('common.connectWallet')}
+          </NeonButton>
         </View>
       ) : (
         <>
       <View style={styles.headerRow}>
-        <Text style={styles.greeting}>{t('home.welcomeBack')}</Text>
-        <View>
-          <Text style={{color: COLORS.textDim, fontSize: 10}}>Devnet SOL: {solBalance.toFixed(4)}</Text>
-          <View style={styles.balanceTag}>
-            <Text style={{color:'#000', fontWeight:'bold'}}>Seeker Coin (wallet SKR): {skrBalance}</Text>
-          </View>
+        <View style={styles.headerLeft}>
+          <Text style={styles.greeting}>{t('home.welcomeBack')}</Text>
+          <Text style={styles.greetingSub}>SOL {solBalance.toFixed(4)} / SKR {skrBalance}</Text>
+        </View>
+        <View style={styles.headerActions}>
+          <PressableScale
+            style={[styles.profileQuickBtn, styles.secondaryQuickBtn]}
+            onPress={() => router.push('/(tabs)/judge')}
+            accessibilityRole="button"
+            accessibilityLabel={t('tabs.judge')}
+          >
+            <Text style={[styles.profileQuickBtnText, styles.secondaryQuickBtnText]}>{t('tabs.judge')}</Text>
+          </PressableScale>
+          <PressableScale
+            style={styles.profileQuickBtn}
+            onPress={() => router.push('/(tabs)/profile')}
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.myProfile')}
+          >
+            <Text style={styles.profileQuickBtnText}>{t('profile.myProfile')}</Text>
+          </PressableScale>
         </View>
       </View>
 
+      {/* --- 🐉 追加: 相棒モンスター表示エリア --- */}
+      {partner && (
+        <PressableScale onPress={handlePetMonster} style={styles.partnerCardWrap}>
+          <GlassCard style={styles.partnerCard}>
+            <View style={styles.partnerHeader}>
+              <View style={[styles.typeBadge, { backgroundColor: getMonsterTypeColor(partner.type) }]}>
+                <Text style={styles.typeText}>{partner.type}</Text>
+              </View>
+              {partner.type !== 'EGG' && (
+                <Text style={styles.partnerLevel}>Lv.{partner.level}</Text>
+              )}
+            </View>
+            <View style={styles.partnerBody}>
+              <View style={styles.partnerImageContainer}>
+                <Image
+                  source={getMonsterImage({
+                    stage: (partner.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT',
+                    type: partner.type,
+                    rarity: partner.status === 'EGG' && partner.type === 'LIGHT' ? 'LEGENDARY' : 'COMMON',
+                  })}
+                  style={styles.partnerImage}
+                  resizeMode="cover"
+                />
+                <View style={styles.moodBadge}>
+                  <Text style={{ fontSize: 12 }}>{partner.mood === 'HAPPY' ? '😊' : '😐'}</Text>
+                </View>
+              </View>
+              <View style={styles.partnerInfo}>
+                <Text style={styles.partnerName}>{partner.name}</Text>
+                {partner.type !== 'EGG' && (
+                  <View style={styles.expContainer}>
+                    <View style={styles.expBarBg}>
+                      <View style={[styles.expBarFill, { width: `${(partner.currentExp / partner.nextLevelExp) * 100}%` }]} />
+                    </View>
+                    <Text style={styles.expText}>
+                      EXP: {partner.currentExp} / {partner.nextLevelExp}
+                    </Text>
+                  </View>
+                )}
+                <Text style={styles.partnerMessage}>"Let's take a photo!"</Text>
+              </View>
+            </View>
+          </GlassCard>
+        </PressableScale>
+      )}
+
       {monthlyThemeTitle && (
-        <View style={styles.themeBox}>
+        <GlassCard style={styles.themeBox}>
           <Text style={styles.themeLabel}>{t('home.monthlyTheme')}</Text>
           <Text style={styles.themeTitle}>{monthlyThemeTitle}</Text>
           {monthlyThemeDesc ? (
             <Text style={styles.themeDesc} numberOfLines={2}>{monthlyThemeDesc}</Text>
           ) : null}
-        </View>
+        </GlassCard>
       )}
-          
-          {renderStatsCard()}
 
-          {inMatch ? (
-             <View style={styles.activeBattleCard}>
-               <View style={styles.matchHeader}>
-                 <Text style={styles.matchTitle}>{t('home.battleInProgress')}</Text>
-                 <Text style={{color: COLORS.secondary, fontSize: 10}}>{t('home.rivalRate')}: {rivalStats?.shooter.rate}%</Text>
-               </View>
-               {selectedMode && (
-                 <Text style={styles.formationText}>
-                   {t(TIER_KEYS[selectedMode] ?? 'home.tierStreet')} · {t('home.you')} vs {t('home.rival')}
-                 </Text>
-               )}
-               <View style={styles.scoreBoard}>
-                 <View style={styles.scoreBox}>
-                   <Image source={{uri: myPhotoUri!}} style={styles.scoreThumb} />
-                   <Text style={styles.scoreNum}>{myVotes}</Text>
-                   <Text style={styles.scoreLabel}>{t('home.you')}</Text>
-                 </View>
-                 <Text style={styles.vsText}>VS</Text>
-                 <View style={styles.scoreBox}>
-                   <View style={[styles.scoreThumb, {backgroundColor:'#333'}]}><Text style={{fontSize:20}}>?</Text></View>
-                   <Text style={styles.scoreNum}>{oppVotes}</Text>
-                   <Text style={styles.scoreLabel}>{t('home.rival')}</Text>
-                 </View>
-               </View>
-               <View style={styles.progressBar}>
-                 <View style={{width: `${(myVotes/15)*100}%`, backgroundColor: COLORS.primary, height:'100%'}}/>
-               </View>
-               <Text style={styles.limitText}>{t('home.firstTo15')}</Text>
-             </View>
+          {inMatch && myPhotoUri ? (
+            <HomeBattleCard
+              myPhotoUri={myPhotoUri}
+              myVotes={myVotes}
+              oppVotes={oppVotes}
+              rivalRate={rivalStats?.shooter.rate}
+              modeLabel={`${selectedMode ? t(TIER_KEYS[selectedMode] ?? 'home.tierStreet') : ''} · ${t('home.you')} vs ${t('home.rival')}`}
+              opponentPhotoUrl={opponentPhotoUrl}
+              isRealMatch={isRealMatch}
+              labels={{
+                battleInProgress: t('home.battleInProgress'),
+                rivalRate: t('home.rivalRate'),
+                you: t('home.you'),
+                rival: t('home.rival'),
+                firstTo15: t('home.firstTo15'),
+              }}
+              votesFromJudgeLabel={!practiceMode ? t('home.votesFromJudge') : null}
+            />
           ) : isSearching ? (
-             <View style={styles.searchingBox}>
-               <View style={styles.searchingLogoContainer}>
-                 <View style={styles.searchingLogoRing}>
-                   <Image source={SplashIcon} style={styles.searchingLogo} resizeMode="contain" />
-                 </View>
-                 <Text style={styles.searchingBrand}>WorldShot</Text>
-               </View>
-               <ActivityIndicator size="large" color={COLORS.primary} />
-               <Text style={styles.searchingText}>{t('home.sendingTx')}</Text>
-               <Text style={styles.searchingSub}>{t('home.confirmInWallet')}</Text>
-             </View>
+            <HomeSearchingBox
+              phase={matchmakingPhase}
+              labels={{
+                sendingTx: t('home.sendingTx'),
+                confirmInWallet: t('home.confirmInWallet'),
+                searchingOpponent: t('home.searchingOpponent'),
+              }}
+            />
           ) : (
-            <View style={{marginVertical: 20}}>
-               <Text style={styles.sectionTitle}>{t('home.readyToBattle')}</Text>
-               {Object.keys(RATES).map(k => (
-               <React.Fragment key={k}>
-                 <PressableScale
-                   style={styles.modeCard}
-                   onPress={() => handleEntry(k)}
-                 >
-                   <Text style={styles.modeTitle}>{t(TIER_KEYS[k] ?? 'home.tierStreet')}</Text>
-                   <Text style={styles.modePrice}>{t('home.entry')}: {RATES[k].sol} SOL</Text>
-                 </PressableScale>
-               </React.Fragment>
-               ))}
-               <PressableScale
-                 style={[styles.modeCard, { borderStyle: 'dashed', borderColor: COLORS.primary }]}
-                 onPress={() => handleEntry('STREET', true)}
-               >
-                 <Text style={styles.modeTitle}>{t('home.practiceMode')}</Text>
-                 <Text style={styles.modePrice}>{t('home.practiceTrial')}</Text>
-               </PressableScale>
-            </View>
+            <HomeModeCards
+              rates={RATES}
+              tierKeys={TIER_KEYS}
+              onEntry={handleEntry}
+              onPractice={() => handleEntry('STREET', true)}
+              labels={{
+                readyToBattle: t('home.readyToBattle'),
+                entry: t('home.entry'),
+                practiceMode: t('home.practiceMode'),
+                practiceTrial: t('home.practiceTrial'),
+              }}
+              t={t}
+            />
           )}
         </>
       )}
@@ -503,10 +1078,25 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" />
-        
+      <Screen>
+        <FadeInView>
         {renderHome()}
+        </FadeInView>
+
+        {walletErrorModal}
+
+        <CameraCaptureOverlay
+          visible={showCameraOverlay}
+          onCapture={handleCameraCapture}
+          onCancel={() => setShowCameraOverlay(false)}
+          labels={{
+            cancel: t('camera.cancel'),
+            takePhoto: t('camera.takePhoto'),
+            permissionTitle: t('camera.permissionTitle'),
+            permissionMessage: t('camera.permissionMessage'),
+            permissionButton: t('camera.permissionButton'),
+          }}
+        />
 
         <PracticeResultModal
           visible={resultModalVisible}
@@ -521,96 +1111,46 @@ export default function App() {
           }}
         />
 
-        <Modal transparent visible={modalVisible} animationType="slide">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>ENTRY BATTLE</Text>
-              <Text style={styles.modalSubtitle}>{selectedMode ? RATES[selectedMode].name : ''}</Text>
-              <View style={styles.previewBox}>
-                {myPhotoUri ? (
-                  <Image source={{ uri: myPhotoUri }} style={styles.previewImage} resizeMode="cover" />
-                ) : (
-                  <Text style={styles.previewPlaceholder}>写真を選択</Text>
-                )}
-              </View>
-              <View style={styles.camRow}>
-                <TouchableOpacity style={styles.camBtn} onPress={handleCamera}>
-                  <Text style={styles.camBtnText}>📸 Camera</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.camBtn} onPress={handleGallery}>
-                  <Text style={styles.camBtnText}>🖼️ Gallery</Text>
-                </TouchableOpacity>
-              </View>
-              {practiceMode ? (
-                <PressableScale
-                  style={[styles.payBtn, styles.payBtnFull, !myPhotoUri && styles.payBtnDisabled]}
-                  onPress={() => payEntry('SOL')}
-                  disabled={!myPhotoUri}
-                >
-                  <Text style={styles.payBtnText}>START PRACTICE</Text>
-                  <Text style={styles.payBtnSub}>送金なし・スコアは保存されません</Text>
-                </PressableScale>
-              ) : (
-                <>
-                  <Text style={styles.paySectionLabel}>{t('common.paymentMethod')}</Text>
-                  <View style={styles.payRow}>
-                    <PressableScale
-                      style={[styles.payBtn, !myPhotoUri && styles.payBtnDisabled]}
-                      onPress={() => payEntry('SOL')}
-                      disabled={!myPhotoUri}
-                    >
-                      <Text style={styles.payBtnText}>
-                        {selectedMode ? RATES[selectedMode].sol : 0} SOL
-                      </Text>
-                    </PressableScale>
-                    <PressableScale
-                      style={[styles.payBtn, !myPhotoUri && styles.payBtnDisabled]}
-                      onPress={() => payEntry('SKR')}
-                      disabled={!myPhotoUri}
-                    >
-                      <Text style={styles.payBtnText}>
-                        {selectedMode ? RATES[selectedMode].skr : 0} SKR
-                      </Text>
-                    </PressableScale>
-                  </View>
-                </>
-              )}
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setModalVisible(false)}>
-                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      </SafeAreaView>
+        <VictoryOverlay
+          visible={victoryOverlayVisible && !practiceMode && resultWin}
+          prizeSkr={resultPrizeSkr}
+          onDismiss={() => setVictoryOverlayVisible(false)}
+        />
+
+        <EntryModal
+          visible={modalVisible}
+          selectedModeName={selectedMode ? RATES[selectedMode].name : ''}
+          myPhotoUri={myPhotoUri}
+          practiceMode={practiceMode}
+          rates={RATES}
+          selectedMode={selectedMode}
+          onCamera={handleOpenCamera}
+          onGallery={handleGallery}
+          onPaySol={() => payEntry('SOL')}
+          onPaySkr={() => payEntry('SKR')}
+          onPracticeSubmit={() => payEntry('SOL')}
+          onClose={() => setModalVisible(false)}
+          labels={{
+            entryBattle: t('home.entryBattle'),
+            paymentMethod: t('common.paymentMethod'),
+            cancel: t('common.cancel'),
+            selectPhoto: t('home.selectPhoto'),
+            camera: t('home.camera'),
+            gallery: t('home.gallery'),
+            practiceMode: t('home.practiceMode'),
+          }}
+        />
+      </Screen>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  scroll: { flex: 1, padding: 20 },
+  scroll: { flex: 1, paddingVertical: Spacing.lg },
   hero: {
     marginBottom: 24,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  heroLogoRing: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
-  },
-  heroLogo: {
-    width: 88,
-    height: 88,
   },
   heroTitle: {
     color: COLORS.primary,
@@ -634,28 +1174,18 @@ const styles = StyleSheet.create({
   heroEvent: { color: COLORS.border, fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
   toastBanner: {
     backgroundColor: COLORS.success,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    marginHorizontal: 20,
-    marginBottom: 16,
-    borderRadius: 12,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    marginHorizontal: Spacing.lg,
+    marginBottom: Spacing.md,
+    borderRadius: Radius.md,
     alignItems: 'center',
   },
   toastBannerText: { color: '#000', fontWeight: '800', fontSize: 14 },
   connectSection: { alignItems: 'center', marginTop: 8 },
   quickStartTitle: { color: COLORS.textDim, fontSize: 12, fontWeight: 'bold', marginBottom: 12 },
-  practiceFirstBtn: {
-    width: '100%',
-    minHeight: 44,
-    backgroundColor: COLORS.cardBg,
-    paddingVertical: 20,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    marginBottom: 20,
-    justifyContent: 'center',
-  },
+  practiceFirstCard: { width: '100%', marginBottom: Spacing.lg },
+  practiceFirstBtn: { width: '100%', minHeight: 44, justifyContent: 'center' },
   practiceFirstBtnText: { color: COLORS.primary, fontWeight: '900', fontSize: 18, letterSpacing: 1 },
   practiceFirstBtnSub: { color: COLORS.textDim, fontSize: 12, marginTop: 6 },
   connectDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, width: '100%' },
@@ -663,113 +1193,125 @@ const styles = StyleSheet.create({
   connectDividerText: { color: COLORS.textDim, fontSize: 12, marginHorizontal: 12 },
   connectHint: { color: COLORS.textDim, fontSize: 14, marginBottom: 16 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  headerLeft: { flex: 1, paddingRight: 12 },
+  headerActions: { alignItems: 'flex-end', gap: 8 },
   greeting: { color: COLORS.text, fontSize: 18, fontWeight: '900' },
-  balanceTag: { backgroundColor: COLORS.gold, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
-  themeBox: {
-    marginBottom: 16,
-    backgroundColor: COLORS.cardBg,
-    padding: 14,
-    borderRadius: 14,
+  greetingSub: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
+  profileQuickBtn: {
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.primary,
+    borderRadius: Radius.md,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: 'rgba(0,243,255,0.08)',
   },
+  profileQuickBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 12 },
+  secondaryQuickBtn: {
+    borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  secondaryQuickBtnText: { color: COLORS.text },
+  themeBox: { marginBottom: Spacing.md },
   themeLabel: { color: COLORS.textDim, fontSize: 11, marginBottom: 4 },
   themeTitle: { color: COLORS.primary, fontSize: 16, fontWeight: 'bold' },
   themeDesc: { color: COLORS.textDim, fontSize: 12, marginTop: 2 },
-  connectBtn: { backgroundColor: COLORS.primary, padding: 15, borderRadius: 10, alignItems: 'center', marginTop: 50, minHeight: 44, justifyContent: 'center' },
-  btnText: { color: '#000', fontWeight: 'bold' },
-  statsContainer: { flexDirection: 'row', backgroundColor: COLORS.cardBg, borderRadius: 15, padding: 20, borderWidth: 1, borderColor: COLORS.border },
-  statBlock: { flex: 1, alignItems: 'center' },
-  divider: { width: 1, backgroundColor: COLORS.border, marginHorizontal: 10 },
-  statLabel: { color: COLORS.textDim, fontSize: 10, fontWeight: 'bold', marginBottom: 5 },
-  statRank: { fontSize: 32, fontWeight: '900', fontStyle: 'italic' },
-  statRate: { color: COLORS.text, fontSize: 12, marginTop: 5 },
-  statBarBg: { width: '80%', height: 4, backgroundColor: '#333', marginTop: 5, borderRadius: 2 },
-  statBarFill: { height: '100%', borderRadius: 2 },
-  activeBattleCard: { backgroundColor: '#1a1a20', padding: 20, borderRadius: 15, marginTop: 20, borderWidth: 1, borderColor: COLORS.primary },
-  matchHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  matchTitle: { color: COLORS.primary, fontWeight: 'bold', fontSize: 12, letterSpacing: 1 },
-  formationText: { color: COLORS.textDim, fontSize: 11, marginBottom: 10, textAlign: 'center' },
-  scoreBoard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  scoreBox: { alignItems: 'center', width: 80 },
-  scoreThumb: { width: 60, height: 60, borderRadius: 30, marginBottom: 5, borderWidth: 2, borderColor: '#fff' },
-  scoreNum: { color: '#fff', fontSize: 24, fontWeight: '900' },
-  scoreLabel: { color: COLORS.textDim, fontSize: 10 },
-  vsText: { color: '#555', fontSize: 20, fontWeight: '900', fontStyle: 'italic' },
-  progressBar: { width: '100%', height: 6, backgroundColor: '#333', borderRadius: 3, overflow: 'hidden' },
-  limitText: { color: COLORS.textDim, fontSize: 10, textAlign: 'center', marginTop: 10 },
-  searchingBox: {
-    padding: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
+  // --- 🐉 モンスターカード用スタイル ---
+  partnerCardWrap: {
+    marginBottom: Spacing.md,
   },
-  searchingLogoContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  searchingLogoRing: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  partnerCard: {
+    padding: Spacing.lg,
+    backgroundColor: 'rgba(30, 30, 30, 0.6)',
     borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  partnerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  typeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
+  typeText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  partnerLevel: {
+    color: COLORS.gold,
+    fontWeight: '900',
+    fontSize: 16,
+    fontStyle: 'italic',
+    textShadowColor: 'rgba(255, 215, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 8,
+  },
+  partnerBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  partnerImageContainer: {
+    position: 'relative',
+    marginRight: 16,
+  },
+  partnerImage: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    borderWidth: 2,
     borderColor: COLORS.primary,
+  },
+  moodBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: COLORS.cardBg,
+    borderRadius: 12,
+    width: 24,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  partnerInfo: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  partnerName: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 8,
+    letterSpacing: 0.5,
+  },
+  expContainer: {
     marginBottom: 6,
   },
-  searchingLogo: {
-    width: 52,
-    height: 52,
+  expBarBg: {
+    height: 6,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 3,
+    marginBottom: 4,
+    overflow: 'hidden',
   },
-  searchingBrand: {
-    color: COLORS.primary,
-    fontWeight: '800',
-    letterSpacing: 2,
-    fontSize: 13,
-    textTransform: 'uppercase',
+  expBarFill: {
+    height: '100%',
+    backgroundColor: COLORS.primary,
   },
-  searchingText: { color: '#fff', marginTop: 20, fontWeight: 'bold' },
-  searchingSub: { color: COLORS.textDim, fontSize: 12, marginTop: 5 },
-  sectionTitle: { color: COLORS.textDim, fontSize: 12, fontWeight: 'bold', marginBottom: 10 },
-  modeCard: { backgroundColor: COLORS.cardBg, padding: 20, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: COLORS.border },
-  modeTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  modePrice: { color: COLORS.primary, fontSize: 12, marginTop: 5 },
-  judgeContainer: { flex: 1, position: 'relative' },
-  judgeHeader: { position: 'absolute', top: 10, width: '100%', alignItems: 'center', zIndex: 10 },
-  judgeTitle: { color: '#fff', fontWeight: '900', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 5 },
-  judgeSub: { color: COLORS.success, fontSize: 10, fontWeight: 'bold', textShadowColor: '#000', textShadowRadius: 2 },
-  photoHalf: { flex: 1, position: 'relative' },
-  photoImg: { width: '100%', height: '100%' },
-  photoLabelBox: { position: 'absolute', top: 20, left: 20, backgroundColor: COLORS.primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 5 },
-  photoLabel: { color: '#000', fontWeight: 'bold' },
-  vsDivider: { height: 40, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center', borderTopWidth: 2, borderBottomWidth: 2, borderColor: COLORS.border },
-  vsDividerText: { color: '#fff', fontWeight: '900', fontStyle: 'italic', fontSize: 20 },
-  resultOverlay: { position: 'absolute', width:'100%', height:'100%', backgroundColor:'rgba(0,0,0,0.3)', alignItems:'center', justifyContent:'center' },
-  resultText: { fontSize: 80 },
-  toast: { position: 'absolute', bottom: 100, alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20 },
-  toastText: { color: '#000', fontWeight: 'bold' },
-  tabBar: { flexDirection: 'row', height: 60, backgroundColor: '#000', borderTopWidth: 1, borderColor: COLORS.border },
-  tabItem: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  tabText: { color: COLORS.textDim, fontSize: 12, fontWeight: 'bold' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' },
-  modalContent: { width: '88%', maxWidth: 360, backgroundColor: COLORS.cardBg, borderRadius: 20, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
-  modalTitle: { color: COLORS.text, fontSize: 22, fontWeight: '900', marginBottom: 4, letterSpacing: 1 },
-  modalSubtitle: { color: COLORS.primary, fontSize: 14, marginBottom: 16, fontWeight: '600' },
-  previewBox: { width: 160, height: 160, backgroundColor: COLORS.bg, marginBottom: 16, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.border },
-  previewImage: { width: '100%', height: '100%' },
-  previewPlaceholder: { color: COLORS.textDim, fontSize: 14, textAlign: 'center', marginTop: 64 },
-  camRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
-  camBtn: { backgroundColor: COLORS.border, paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12, borderWidth: 1, borderColor: COLORS.primary },
-  camBtnText: { color: COLORS.text, fontWeight: '600', fontSize: 14 },
-  paySectionLabel: { color: COLORS.textDim, fontSize: 12, marginBottom: 10, alignSelf: 'stretch' },
-  payRow: { flexDirection: 'row', gap: 12, width: '100%', marginBottom: 8 },
-  payBtn: { flex: 1, backgroundColor: COLORS.success, paddingVertical: 14, borderRadius: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(0,255,157,0.4)' },
-  payBtnFull: { flex: 0, width: '100%', paddingVertical: 16 },
-  payBtnSub: { color: '#000', fontSize: 11, marginTop: 4, opacity: 0.8 },
-  payBtnDisabled: { opacity: 0.5 },
-  payBtnText: { color: '#000', fontWeight: '900', fontSize: 15 },
-  modalCancelBtn: { marginTop: 20, paddingVertical: 12, paddingHorizontal: 24 },
-  modalCancelText: { color: COLORS.textDim, fontSize: 14, fontWeight: '600' },
+  expText: {
+    color: COLORS.textDim,
+    fontSize: 10,
+    textAlign: 'right',
+  },
+  partnerMessage: {
+    color: COLORS.textDim,
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
 });

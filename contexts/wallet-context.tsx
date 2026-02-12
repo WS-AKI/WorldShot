@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ADMIN_ADDRESS } from '@/constants/admin';
+import { DEMO_INITIAL_SKR, DEMO_WALLET_ADDRESS, IS_DEMO_MODE } from '@/src/config/gameConfig';
 import {
   connectWallet as mwaConnectWallet,
   getSolBalance,
   getSkrBalance,
 } from '@/lib/solana-mwa';
+
+const WALLET_AUTH_STORAGE_KEY = '@worldshot_wallet_auth';
 
 type WalletContextType = {
   walletAddress: string | null;
@@ -43,15 +47,24 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setSolBalance(sol);
       setSkrBalance(skr);
     } catch (e) {
-      console.warn('[WalletContext] refreshBalances failed:', e);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[WalletContext] refreshBalances failed:', e);
     }
   }, [walletAddress]);
 
   const connectWallet = useCallback(
-    async (storedAuthToken?: string): Promise<{ ok: boolean; message?: string }> => {
-      const result = await mwaConnectWallet(storedAuthToken);
+    async (explicitAuthToken?: string): Promise<{ ok: boolean; message?: string }> => {
+      if (IS_DEMO_MODE) {
+        setWalletAddress(DEMO_WALLET_ADDRESS);
+        setSkrBalance(DEMO_INITIAL_SKR);
+        return { ok: true };
+      }
+      const tokenToUse = explicitAuthToken ?? (await AsyncStorage.getItem(WALLET_AUTH_STORAGE_KEY).catch(() => null)) ?? undefined;
+      const result = await mwaConnectWallet(tokenToUse);
       if (result.status === 'success' && result.address) {
         setWalletAddress(result.address);
+        if (result.authToken) {
+          await AsyncStorage.setItem(WALLET_AUTH_STORAGE_KEY, result.authToken).catch(() => {});
+        }
         try {
           const [sol, skr] = await Promise.all([
             getSolBalance(result.address),
@@ -60,13 +73,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setSolBalance(sol);
           setSkrBalance(skr);
         } catch (e) {
-          console.warn('[WalletContext] initial balance fetch failed:', e);
+          if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[WalletContext] initial balance fetch failed:', e);
         }
         return { ok: true };
       }
       return {
         ok: false,
-        message: result.status === 'error' ? (result.message ?? '接続に失敗しました') : '接続に失敗しました',
+        message: result.status === 'error' ? (result.message ?? 'Connection failed') : 'Connection failed',
       };
     },
     []
@@ -76,10 +89,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setWalletAddress(null);
     setSolBalance(0);
     setSkrBalance(0);
+    void AsyncStorage.removeItem(WALLET_AUTH_STORAGE_KEY).catch(() => {});
   }, []);
 
   const refreshBalancesStable = useCallback(async () => {
     if (!walletAddress?.trim()) return;
+    if (IS_DEMO_MODE) return;
     try {
       const [sol, skr] = await Promise.all([
         getSolBalance(walletAddress),
@@ -88,7 +103,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setSolBalance(sol);
       setSkrBalance(skr);
     } catch (e) {
-      console.warn('[WalletContext] refreshBalances failed:', e);
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[WalletContext] refreshBalances failed:', e);
     }
   }, [walletAddress]);
 

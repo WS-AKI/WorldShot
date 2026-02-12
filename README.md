@@ -1,6 +1,20 @@
-# Welcome to your Expo app 👋
+# WorldShot
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+写真で勝負するバトルに SOL または Seeker Coin (SKR) でエントリーし、ジャッジの投票で勝敗が決まる **Solana Mobile dApp**（Monolith Hackathon 提出用）。
+
+---
+
+## 🎯 審査員の方はここから（3分デモ）
+
+**約3分**で「ウォレット接続 → バトル参加 → ジャッジ → プロフィール」まで体験できます。  
+→ **[審査用デモ：3分でできる手順](#審査用デモ3分でできる手順monolith-hackathon)** を参照してください。
+
+- **審査員用1枚スクリプト:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)  
+- **プライバシーポリシー:** [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)  
+- **2月末完成・提出ロードマップ:** [docs/DEMO_SUBMISSION_ROADMAP.md](docs/DEMO_SUBMISSION_ROADMAP.md)  
+- **Seeker 実機テスト → 修正 → 仕上げ → 動画・README:** [docs/SEEKER_TEST_AND_POLISH.md](docs/SEEKER_TEST_AND_POLISH.md)
+
+---
 
 ## Get started
 
@@ -36,11 +50,17 @@ You can start developing by editing the files inside the **app** directory. This
 ### Devnet・仮想トークンについて
 
 - **ネットワーク:** 本アプリは **Devnet のみ**使用しています。本番メインネットの SOL / 実在トークンは使用しません。
-- **仮想 SKR:** アプリ内の「Seeker Coin (SKR)」は **Devnet 上の SPL トークン**です。`constants/tokens.ts` の `SKR_MINT_ADDRESS` を Devnet の Mint に設定してください。審査時は「仮想トークンでのデモ」としてご説明ください。
+- **仮想 SKR:** アプリ内の「Seeker Coin (SKR)」は **Devnet 上の SPL トークン**です。`constants/tokens.ts` の `SKR_MINT_ADDRESS` を Devnet の Mint に設定してください。審査時は「仮想トークンでのデモ」としてご説明ください。デモモード時はウォレット未接続でも**仮想 SKR**でバトル・ジャッジを体験できます。
+- **手数料プール（OPERATOR）:** デモ用の運営プールアドレスはダミーです（`constants/admin.ts`）。本番では実アドレスに差し替えます。
+
+**Note regarding the Battle System:**  
+**Real battles:** The battle score (my_votes / opp_votes) is **driven by Judge tab votes in real time**. The app polls the database; when judges vote in the Judge tab, that battle’s score updates on the battle screen. First to 15 votes wins.  
+**Practice mode:** Score is simulated locally for demo flow (no DB save).  
+**Demo / Devnet:** When using demo mode (no wallet), virtual SKR is used so you can experience battles and Judge without Devnet SOL/SKR.
 
 ---
 
-### 審査用デモ：3分でできる手順（Monolith Hackathon）
+### 審査用デモ：3分でできる手順（Monolith Hackathon） {#審査用デモ3分でできる手順monolith-hackathon}
 
 審査員が **約3分** で「ウォレット接続 → バトル参加 → ジャッジ → プロフィール確認」まで一通り体験できる手順です。各ステップの **所要時間** と **確認ポイント** を明示しています。
 

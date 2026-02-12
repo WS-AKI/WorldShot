@@ -39,9 +39,9 @@ try {
   const mwa = require('@solana-mobile/mobile-wallet-adapter-protocol-web3js');
   transact = mwa.transact;
   MWA_AVAILABLE = true;
-  console.log('[solana-mwa] MWA module loaded successfully');
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.log('[solana-mwa] MWA module loaded successfully');
 } catch (e) {
-  console.warn('[solana-mwa] MWA module not available (native build required). Wallet features disabled.');
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] MWA module not available (native build required). Wallet features disabled.');
   MWA_AVAILABLE = false;
 }
 
@@ -82,6 +82,43 @@ export function isMwaAvailable(): boolean {
   return MWA_AVAILABLE;
 }
 
+/** デモ用メッセージ（Seed Vault 起動演出で署名させるテキスト） */
+const DEMO_AUTH_MESSAGE = 'Authenticating for Demo...';
+
+/**
+ * デモモード用: MWA transact 内で「メッセージ署名」のみ実行し、Seed Vault 起動・指紋認証の演出を行う。
+ * ブロックチェーンへのトランザクション送信は行わない。署名完了後に resolve する。
+ * ユーザーがキャンセルした場合は reject する。
+ */
+export async function signMessageForDemo(): Promise<void> {
+  if (!transact) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] signMessageForDemo called but MWA not available');
+    throw new Error('MWA module not available (use development build with native modules)');
+  }
+
+  const chain = getSolanaNetwork() === 'devnet' ? 'solana:devnet' : 'solana:mainnet-beta';
+  const messageBytes = new TextEncoder().encode(DEMO_AUTH_MESSAGE);
+
+  await transact(async (wallet: Web3MobileWallet) => {
+    const authResult = await wallet.authorize({
+      identity: APP_IDENTITY,
+      chain,
+    });
+    const account = authResult.accounts[0];
+    if (!account) throw new Error('No account returned');
+
+    const addressBase64 =
+      typeof account.address === 'string'
+        ? account.address
+        : Buffer.from(account.address as Uint8Array).toString('base64');
+
+    await wallet.signMessages({
+      addresses: [addressBase64],
+      payloads: [messageBytes],
+    });
+  });
+}
+
 // ---------------------------------------------------------
 // ウォレット接続（MWA authorize）
 // ---------------------------------------------------------
@@ -89,7 +126,7 @@ export async function connectWallet(
   storedAuthToken?: string
 ): Promise<ConnectResult> {
   if (!transact) {
-    console.warn('[solana-mwa] connectWallet called but MWA not available');
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] connectWallet called but MWA not available');
     return { status: 'error', address: null, message: 'MWA module not available (use development build with native modules)' };
   }
 
@@ -170,7 +207,7 @@ export async function getSolBalance(address: string): Promise<number> {
     return sol;
   } catch (e) {
     if (e instanceof Error && (e.message?.includes('429') || (e as { httpStatus?: number }).httpStatus === 429)) {
-      console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
     }
     return 0;
   }
@@ -204,7 +241,7 @@ export async function getSkrBalance(address: string): Promise<number> {
     return total;
   } catch (e) {
     if (e instanceof Error && (e.message?.includes('429') || (e as { httpStatus?: number }).httpStatus === 429)) {
-      console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] RPC rate limited (429). Set EXPO_PUBLIC_SOLANA_RPC_* for a dedicated RPC.');
     }
     return 0;
   }
@@ -221,7 +258,7 @@ export async function createAndSignTransaction(params: {
   amount: number;
 }): Promise<string> {
   if (!transact) {
-    console.warn('[solana-mwa] createAndSignTransaction called but MWA not available');
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[solana-mwa] createAndSignTransaction called but MWA not available');
     throw new Error('MWA module not available (use development build with native modules)');
   }
 
@@ -257,12 +294,7 @@ export async function createAndSignTransaction(params: {
         })
       );
 
-      console.log('[solana-mwa] SOL transfer:', {
-        to: TREASURY_WALLET_ADDRESS,
-        amountSol: params.amount,
-        lamports,
-        network: getSolanaNetwork(),
-      });
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.log('[solana-mwa] SOL transfer:', { to: TREASURY_WALLET_ADDRESS, amountSol: params.amount, lamports, network: getSolanaNetwork() });
     } else {
       // SKR (SPL トークン) 送金
       // NOTE: SKR の decimals を 9 前提として amount を変換（必要なら on-chain 情報で読み替える）
@@ -281,12 +313,7 @@ export async function createAndSignTransaction(params: {
         )
       );
 
-      console.log('[solana-mwa] SKR transfer:', {
-        to: TREASURY_WALLET_ADDRESS,
-        amountSkr: params.amount,
-        amountBaseUnits: amountBaseUnits.toString(),
-        network: getSolanaNetwork(),
-      });
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.log('[solana-mwa] SKR transfer:', { to: TREASURY_WALLET_ADDRESS, amountSkr: params.amount, amountBaseUnits: amountBaseUnits.toString(), network: getSolanaNetwork() });
     }
 
     const signatures = await wallet.signAndSendTransactions({

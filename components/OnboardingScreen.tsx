@@ -8,23 +8,28 @@ import {
   ListRenderItem,
 } from 'react-native';
 import { useLocale } from '@/contexts/locale-context';
+import { NeonColors } from '@/constants/theme';
 import { COLORS, Spacing, Radius } from '@/constants/design';
 import { PressableScale } from '@/components/PressableScale';
+import { NeonButton } from '@/components/ui/NeonButton';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-type Slide = { key: string; titleKey: string; bodyKey: string };
+type Slide = { key: string; titleKey: string; bodyKey: string; icon: string };
 
 const SLIDES: Slide[] = [
-  { key: '1', titleKey: 'onboarding.title1', bodyKey: 'onboarding.body1' },
-  { key: '2', titleKey: 'onboarding.title2', bodyKey: 'onboarding.body2' },
+  { key: '1', titleKey: 'onboarding.title1', bodyKey: 'onboarding.body1', icon: '📷' },
+  { key: '2', titleKey: 'onboarding.title2', bodyKey: 'onboarding.body2', icon: '⚔️' },
+  { key: '3', titleKey: 'onboarding.title3', bodyKey: 'onboarding.body3', icon: '⚖️' },
 ];
 
 type Props = {
   onComplete: () => void;
+  /** 最後のスライドで「Connect Wallet」を押したときに呼ぶ。未指定なら onComplete のみ */
+  onConnectWallet?: () => void | Promise<unknown>;
 };
 
-export function OnboardingScreen({ onComplete }: Props) {
+export function OnboardingScreen({ onComplete, onConnectWallet }: Props) {
   const { t } = useLocale();
   const [index, setIndex] = useState(0);
 
@@ -40,10 +45,27 @@ export function OnboardingScreen({ onComplete }: Props) {
     }
   };
 
+  const onConnectWalletPress = async () => {
+    onComplete();
+    if (onConnectWallet) {
+      try {
+        await onConnectWallet();
+      } catch {
+        // 接続失敗してもオンボーディングは閉じたまま
+      }
+    }
+  };
+
+  const isLastSlide = index === SLIDES.length - 1;
+
   const renderSlide: ListRenderItem<Slide> = ({ item }) => (
     <View style={styles.slide}>
+      <Text style={styles.icon}>{item.icon}</Text>
       <Text style={styles.title}>{t(item.titleKey)}</Text>
       <Text style={styles.body}>{t(item.bodyKey)}</Text>
+      {item.key === '3' && (
+        <Text style={styles.judgeHint}>{t('onboarding.judgeHint')}</Text>
+      )}
     </View>
   );
 
@@ -71,11 +93,15 @@ export function OnboardingScreen({ onComplete }: Props) {
           <PressableScale style={styles.skipBtn} onPress={onSkip}>
             <Text style={styles.skipText}>{t('onboarding.skip')}</Text>
           </PressableScale>
-          <PressableScale style={styles.primaryBtn} onPress={onNext}>
-            <Text style={styles.primaryBtnText}>
-              {index < SLIDES.length - 1 ? t('onboarding.next') : t('onboarding.getStarted')}
-            </Text>
-          </PressableScale>
+          {isLastSlide && onConnectWallet ? (
+            <NeonButton style={styles.primaryBtn} onPress={onConnectWalletPress}>
+              {t('onboarding.connectWallet')}
+            </NeonButton>
+          ) : (
+            <NeonButton style={styles.primaryBtn} onPress={onNext}>
+              {isLastSlide ? t('onboarding.getStarted') : t('onboarding.next')}
+            </NeonButton>
+          )}
         </View>
       </View>
     </View>
@@ -85,7 +111,7 @@ export function OnboardingScreen({ onComplete }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: NeonColors.bg,
   },
   slide: {
     width: SCREEN_WIDTH,
@@ -94,18 +120,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  icon: {
+    fontSize: 64,
+    marginBottom: Spacing.xl,
+  },
   title: {
-    color: COLORS.primary,
-    fontSize: 28,
+    color: NeonColors.primary,
+    fontSize: 26,
     fontWeight: '900',
     textAlign: 'center',
     marginBottom: Spacing.lg,
+    letterSpacing: 0.5,
   },
   body: {
     color: COLORS.textDim,
     fontSize: 16,
     textAlign: 'center',
     lineHeight: 24,
+  },
+  judgeHint: {
+    marginTop: Spacing.lg,
+    color: NeonColors.primary,
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    opacity: 0.95,
   },
   footer: {
     paddingHorizontal: Spacing.xl,
@@ -125,7 +164,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
   },
   dotActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: NeonColors.primary,
     width: 24,
   },
   buttons: {
@@ -144,16 +183,8 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
     paddingVertical: Spacing.lg,
     borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
     minHeight: 48,
-  },
-  primaryBtnText: {
-    color: '#000',
-    fontWeight: '800',
-    fontSize: 16,
   },
 });

@@ -24,6 +24,7 @@ const MAPPING = {
   'camera.fill': 'photo-camera',
   'hammer.fill': 'gavel',
   'person.fill': 'person',
+  'sparkles': 'auto-awesome',
 } as IconMapping;
 
 /**

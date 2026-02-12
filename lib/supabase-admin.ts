@@ -1,10 +1,11 @@
 import { supabase } from './supabase';
 
-// データベースの型定義（id は bigint のため取得時のみ使用）
+// データベースの型定義（004 マイグレーション: id は TEXT, 既定値 'default'）
 export interface SystemSettings {
-  id?: number;
+  id?: string;
   is_maintenance_mode: boolean;
   min_app_version: string;
+  updated_at?: string;
 }
 
 export interface AdminStats {
@@ -40,19 +41,16 @@ export const getSystemSettings = async (): Promise<SystemSettings | null> => {
 };
 
 /**
- * メンテナンスモードを更新する（最初の1行を取得してその id で更新）
+ * メンテナンスモードを更新する（id = 'default' の行を更新）
  */
 export const updateMaintenanceMode = async (isMaintenance: boolean): Promise<boolean> => {
   try {
     const row = await getSystemSettings();
-    if (!row || row.id == null) {
-      console.error('updateMaintenanceMode: no system_settings row or id');
-      return false;
-    }
+    const id = row?.id ?? 'default';
     const { error } = await supabase
       .from('system_settings')
-      .update({ is_maintenance_mode: isMaintenance, updated_at: new Date().toISOString() })
-      .eq('id', row.id);
+      .update({ is_maintenance_mode: isMaintenance })
+      .eq('id', id);
 
     if (error) {
       console.error('Error updating maintenance mode:', error);

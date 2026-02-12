@@ -13,7 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useWallet } from '../../contexts/wallet-context';
-import { GAME_RULES } from '../../constants/GameRules';
+import { useLocale } from '../../contexts/locale-context';
+import { GAME_RULES } from '@/src/constants/GameRules';
 import {
   getProfile,
   getTeam,
@@ -26,20 +27,13 @@ import {
   type ProfileRow,
 } from '../../lib/supabase-profiles';
 import { OPERATOR_WALLET_ADDRESS } from '../../constants/admin';
-
-const COLORS = {
-  bg: '#050508',
-  cardBg: '#12121a',
-  primary: '#00f3ff',
-  secondary: '#ff0055',
-  success: '#00ff9d',
-  text: '#ffffff',
-  textDim: '#889bb5',
-  border: '#2a2a35',
-};
+import { useToast } from '../../components/ui/Toast';
+import { COLORS, Spacing, Radius } from '../../constants/design';
 
 export default function TeamScreen() {
+  const { t } = useLocale();
   const { walletAddress, skrBalance, setSkrBalance } = useWallet();
+  const toast = useToast();
   const [profile, setProfile] = useState<ProfileRow | null>(null);
   const [teamName, setTeamName] = useState('');
   const [memberCount, setMemberCount] = useState(0);
@@ -94,17 +88,17 @@ export default function TeamScreen() {
 
   const onCreateTeam = async () => {
     if (!walletAddress?.trim()) {
-      Alert.alert('エラー', 'ウォレットを接続してください');
+      toast.show(t('profile.connectWalletFirst'), { title: t('common.error') });
       return;
     }
     const name = createInputName.trim();
     if (!name) {
-      Alert.alert('エラー', 'チーム名を入力してください');
+      toast.show(t('profile.enterTeamName'), { title: t('common.error') });
       return;
     }
     const fee = GAME_RULES.TEAM_CREATION_FEE;
     if (skrBalance < fee) {
-      Alert.alert('残高不足', `チーム作成には ${fee} SKR が必要です。現在: ${skrBalance} SKR`);
+      toast.show(t('profile.teamCreationFee', { fee: String(fee), current: String(skrBalance) }), { title: t('profile.insufficientBalance') });
       return;
     }
     setCreatingTeam(true);
@@ -112,17 +106,17 @@ export default function TeamScreen() {
     try {
       const res = await createTeamAndJoinLeader(name, walletAddress);
       if (!res) {
-        Alert.alert('エラー', 'チームの作成に失敗しました。しばらくして再試行してください。');
+        toast.show(t('profile.teamCreateFailed'), { title: t('common.error') });
         return;
       }
       setSkrBalance((prev) => prev - fee);
       await incrementProfileSkr(OPERATOR_WALLET_ADDRESS, fee);
       await loadProfileAndTeam();
       setCreateInputName('');
-      Alert.alert('作成完了', `チーム「${name}」を作成しました！\n（${fee} SKR を消費）`);
+      toast.show(t('profile.teamCreated', { name, fee: String(fee) }), { title: t('profile.createTeam') });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'チームの作成に失敗しました';
-      Alert.alert('エラー', msg);
+      const msg = e instanceof Error ? e.message : t('profile.teamCreateFailed');
+      toast.show(msg, { title: t('common.error') });
     } finally {
       setCreatingTeam(false);
     }
@@ -131,11 +125,11 @@ export default function TeamScreen() {
   const onJoinTeamSubmit = async () => {
     const tid = joinTeamIdInput.trim();
     if (!tid) {
-      Alert.alert('エラー', 'チームIDを入力してください');
+      toast.show(t('profile.enterTeamId'), { title: t('common.error') });
       return;
     }
     if (!walletAddress?.trim()) {
-      Alert.alert('エラー', 'ウォレットを接続してください');
+      toast.show(t('profile.connectWalletFirst'), { title: t('common.error') });
       return;
     }
     setJoinModalVisible(false);
@@ -144,15 +138,15 @@ export default function TeamScreen() {
     if (ok) {
       await loadProfileAndTeam();
       setJoinTeamIdInput('');
-      Alert.alert('参加完了', 'チームに参加しました。');
+      toast.show(t('profile.joinDone'), { title: t('profile.joinTeam') });
     } else {
-      Alert.alert('エラー', '参加に失敗しました。チームIDを確認してください。');
+      toast.show(t('profile.joinFailed'), { title: t('common.error') });
     }
   };
 
   const onJoinTeamFromList = async (teamId: string) => {
     if (!walletAddress?.trim()) {
-      Alert.alert('エラー', 'ウォレットを接続してください');
+      toast.show(t('profile.connectWalletFirst'), { title: t('common.error') });
       return;
     }
     setJoiningTeamId(teamId);
@@ -161,20 +155,20 @@ export default function TeamScreen() {
     setJoiningTeamId(null);
     if (ok) {
       await loadProfileAndTeam();
-      Alert.alert('参加完了', 'チームに参加しました。');
+      toast.show(t('profile.joinDone'), { title: t('profile.joinTeam') });
     } else {
-      Alert.alert('エラー', '参加に失敗しました。');
+      toast.show(t('profile.joinFailed'), { title: t('common.error') });
     }
   };
 
   const onLeaveTeam = () => {
     Alert.alert(
-      'チームを脱退しますか？',
-      '脱退するとチームのメンバーではなくなります。よろしいですか？',
+      t('profile.leaveTeamConfirm'),
+      t('profile.leaveTeamConfirmSub'),
       [
-        { text: 'キャンセル', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: '脱退する',
+          text: t('profile.leaveBtn'),
           style: 'destructive',
           onPress: async () => {
             if (!walletAddress?.trim()) return;
@@ -184,9 +178,9 @@ export default function TeamScreen() {
             setLeavingTeam(false);
             if (ok) {
               await loadProfileAndTeam();
-              Alert.alert('脱退しました', 'チームから脱退しました。');
+              toast.show(t('profile.leaveDone'));
             } else {
-              Alert.alert('エラー', '脱退に失敗しました。');
+              toast.show(t('profile.leaveFailed'), { title: t('common.error') });
             }
           },
         },
@@ -198,12 +192,12 @@ export default function TeamScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>チーム作成・管理</Text>
-          <Text style={styles.subtitle}>チーム名・メンバー</Text>
+          <Text style={styles.title}>{t('profile.myTeam')}</Text>
+          <Text style={styles.subtitle}>{t('profile.teamDemoHint')}</Text>
         </View>
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>読み込み中...</Text>
+          <Text style={styles.loadingText}>Loading...</Text>
         </View>
       </SafeAreaView>
     );
@@ -213,15 +207,15 @@ export default function TeamScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>チーム作成・管理</Text>
-          <Text style={styles.subtitle}>チーム名・メンバー（最大50人）</Text>
+          <Text style={styles.title}>{t('profile.myTeam')}</Text>
+          <Text style={styles.subtitle}>{t('profile.teamDemoHint')}</Text>
         </View>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>My Team</Text>
+            <Text style={styles.sectionTitle}>{t('profile.myTeam')}</Text>
             <View style={styles.teamPlaceholder}>
-              <Text style={styles.teamPlaceholderText}>チームに未所属です</Text>
-              <Text style={styles.teamPlaceholderSub}>ウォレットを接続するとチームの作成・参加ができます</Text>
+              <Text style={styles.teamPlaceholderText}>{t('profile.notInTeam')}</Text>
+              <Text style={styles.teamPlaceholderSub}>{t('profile.connectWalletFirst')}</Text>
             </View>
           </View>
         </ScrollView>
@@ -231,19 +225,19 @@ export default function TeamScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>チーム作成・管理</Text>
-        <Text style={styles.subtitle}>チーム名・メンバー（最大50人）</Text>
+        <View style={styles.header}>
+        <Text style={styles.title}>{t('profile.myTeam')}</Text>
+        <Text style={styles.subtitle}>{t('profile.teamDemoHint')}</Text>
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>My Team</Text>
+          <Text style={styles.sectionTitle}>{t('profile.myTeam')}</Text>
           {hasTeam ? (
             <>
               <View style={styles.teamCard}>
-                <Text style={styles.teamCardLabel}>所属チーム</Text>
+                <Text style={styles.teamCardLabel}>{t('profile.myTeamCard')}</Text>
                 <Text style={styles.teamName}>{teamName || '—'}</Text>
-                <Text style={styles.teamMemberCount}>メンバー: {memberCount}人</Text>
+                <Text style={styles.teamMemberCount}>{t('profile.members')}: {memberCount}</Text>
               </View>
               <TouchableOpacity
                 style={[styles.leaveTeamBtn, leavingTeam && styles.btnDisabled]}
@@ -252,20 +246,22 @@ export default function TeamScreen() {
                 disabled={leavingTeam}
               >
                 <Text style={styles.leaveTeamBtnText}>
-                  {leavingTeam ? '脱退中...' : 'Leave Team（脱退）'}
+                  {leavingTeam ? 'Leaving...' : t('profile.leaveTeam')}
                 </Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               <View style={styles.teamPlaceholder}>
-                <Text style={styles.teamPlaceholderText}>チームに未所属です</Text>
-                <Text style={styles.teamPlaceholderSub}>Create Team または Join Team で参加</Text>
+                <Text style={styles.teamPlaceholderText}>{t('profile.notInTeam')}</Text>
+                <Text style={styles.teamPlaceholderSub}>{t('profile.teamDemoHint')}</Text>
               </View>
-              <Text style={styles.feeHint}>Create: {GAME_RULES.TEAM_CREATION_FEE} SKR</Text>
+              <Text style={styles.feeHint}>
+                {t('profile.createCost', { fee: String(GAME_RULES.TEAM_CREATION_FEE) })}
+              </Text>
               <TextInput
                 style={styles.input}
-                placeholder="チーム名を入力"
+                placeholder={t('profile.teamNamePlaceholder')}
                 placeholderTextColor={COLORS.textDim}
                 value={createInputName}
                 onChangeText={setCreateInputName}
@@ -277,7 +273,7 @@ export default function TeamScreen() {
                 disabled={creatingTeam}
               >
                 <Text style={styles.createBtnText}>
-                  {creatingTeam ? '作成中...' : 'Create Team'}
+                  {creatingTeam ? 'Creating...' : t('profile.createTeam')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -285,12 +281,12 @@ export default function TeamScreen() {
                 onPress={() => setJoinModalVisible(true)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.joinBtnText}>Join Team（ID入力）</Text>
+                <Text style={styles.joinBtnText}>{t('profile.joinTeam')}</Text>
               </TouchableOpacity>
 
-              <Text style={styles.sectionTitle}>既存チーム一覧</Text>
+              <Text style={styles.sectionTitle}>{t('profile.myTeam')}</Text>
               {teamsList.length === 0 ? (
-                <Text style={styles.listEmptyText}>チームがありません。上で新規作成してください。</Text>
+                <Text style={styles.listEmptyText}>No teams yet. Create one above.</Text>
               ) : (
                 teamsList.map((t) => (
                   <View key={t.id} style={styles.teamRow}>
@@ -305,7 +301,7 @@ export default function TeamScreen() {
                       disabled={joiningTeamId !== null}
                     >
                       <Text style={styles.joinListBtnText}>
-                        {joiningTeamId === t.id ? '参加中...' : 'Join'}
+                        {joiningTeamId === t.id ? 'Joining...' : t('profile.join')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -319,11 +315,11 @@ export default function TeamScreen() {
       <Modal transparent visible={joinModalVisible} animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>チームに参加</Text>
-            <Text style={styles.modalSubtitle}>参加するチームIDを入力</Text>
+            <Text style={styles.modalTitle}>{t('profile.joinTeamModal')}</Text>
+            <Text style={styles.modalSubtitle}>{t('profile.joinTeamSub')}</Text>
             <TextInput
               style={styles.modalInput}
-              placeholder="チームID (UUID)"
+              placeholder={t('profile.teamIdPlaceholder')}
               placeholderTextColor={COLORS.textDim}
               value={joinTeamIdInput}
               onChangeText={setJoinTeamIdInput}
@@ -334,10 +330,10 @@ export default function TeamScreen() {
                 style={styles.modalCancelBtn}
                 onPress={() => setJoinModalVisible(false)}
               >
-                <Text style={styles.modalCancelText}>キャンセル</Text>
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.modalOkBtn} onPress={onJoinTeamSubmit}>
-                <Text style={styles.modalOkText}>参加</Text>
+                <Text style={styles.modalOkText}>{t('profile.join')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -349,8 +345,8 @@ export default function TeamScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: { padding: 20, paddingTop: 12, borderBottomWidth: 1, borderColor: COLORS.border },
-  title: { color: COLORS.text, fontSize: 24, fontWeight: '900' },
+  header: { padding: Spacing.lg, paddingTop: Spacing.sm + 4, borderBottomWidth: 1, borderColor: COLORS.border },
+  title: { color: COLORS.primary, fontSize: 24, fontWeight: '900', letterSpacing: 1 },
   subtitle: { color: COLORS.textDim, fontSize: 12, marginTop: 4 },
   scroll: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 100 },

@@ -1,4 +1,14 @@
 {
+  "emptyState": {
+    "joinFirstBattle": "เข้าร่วมแบทเทิลแรกกันเลย!",
+    "joinFirstBattleSub": "รายการที่ชนะจะแสดงที่นี่",
+    "noBattlesYet": "ยังไม่มีแบทเทิลให้โหวต",
+    "noBattlesYetSub": "ลองโหมดฝึกหรือไปเริ่มแบทเทิลที่ My Battle",
+    "connectToVote": "เชื่อมต่อวอลเล็ตเพื่อโหวต",
+    "connectToVoteSub": "เชื่อมต่อเพื่อดูรายการที่โหวตได้",
+    "noPrizeYet": "ยังไม่มีประวัติรางวัล",
+    "noPrizeYetSub": "รายการที่ชนะจะแสดงที่นี่"
+  },
   "common": {
     "cancel": "ยกเลิก",
     "error": "เกิดข้อผิดพลาด",
@@ -16,12 +26,30 @@
     "reportFailed": "แจ้งรายงานไม่สำเร็จ",
     "networkError": "การเชื่อมต่อมีปัญหา กรุณาตรวจสอบเครือข่ายแล้วลองใหม่",
     "retry": "ลองอีกครั้ง",
+    "tapToClose": "แตะเพื่อปิด",
     "offline": "คุณออฟไลน์ ตรวจสอบการเชื่อมต่อ"
+  },
+  "dailyBonus": {
+    "title": "โบนัสรายวัน",
+    "message": "สแตมินาคืนแล้ว! เวลา evolution ของ Baby ลดลง"
+  },
+  "wallet": {
+    "errorTitle": "เชื่อมต่อวอลเล็ตไม่ได้",
+    "errorHint": "เปิดแอปวอลเล็ตเช่น Phantom แล้วอนุมัติคำขอเชื่อมต่อจาก WorldShot",
+    "retryConnect": "เชื่อมต่ออีกครั้ง"
+  },
+  "camera": {
+    "cancel": "ยกเลิก",
+    "takePhoto": "ถ่ายภาพ",
+    "permissionTitle": "สิทธิ์กล้อง",
+    "permissionMessage": "กรุณาอนุญาตการเข้าถึงกล้องเพื่อถ่ายภาพ",
+    "permissionButton": "อนุญาต"
   },
   "tabs": {
     "myBattle": "My Battle",
     "judge": "Judge",
     "profile": "Profile",
+    "summon": "Summon",
     "admin": "Admin"
   },
   "home": {
@@ -44,6 +72,7 @@
     "you": "คุณ",
     "rival": "คู่ต่อสู้",
     "firstTo15": "ได้ 15 คะแนนก่อนชนะ!",
+    "votesFromJudge": "อัปเดตจาก Judge แบบเรียลไทม์",
     "sendingTx": "กำลังส่งธุรกรรม...",
     "confirmInWallet": "ยืนยันในวอลเล็ต",
     "readyToBattle": "พร้อมแข่งไหม?",
@@ -63,7 +92,9 @@
     "tierStreet": "STREET SNAP",
     "tierGallery": "ART GALLERY",
     "tierMuseum": "GRAND MUSEUM",
-    "practiceTrial": "ลองแข่งโดยไม่ต้องชำระบนเชน"
+    "practiceTrial": "ลองแข่งโดยไม่ต้องชำระบนเชน",
+    "battleConnectionLost": "การเชื่อมต่อมีปัญหา จบการแข่งแล้ว ดูผลได้ที่ Profile",
+    "resultSaveFailed": "บันทึกผลไม่ได้ กรุณาดูที่ Profile ทีหลัง"
   },
   "judge": {
     "voteToEarn": "โหวตรับ SKR",
@@ -147,6 +178,7 @@
     "joinTeamModal": "เข้าร่วมทีม",
     "joinTeamSub": "ใส่รหัสทีมที่ต้องการเข้าร่วม",
     "teamIdPlaceholder": "รหัสทีม (UUID)",
+    "enterTeamId": "กรุณาใส่รหัสทีม",
     "join": "เข้าร่วม",
     "joinDone": "เข้าร่วมทีมแล้ว",
     "joinFailed": "เข้าร่วมไม่สำเร็จ กรุณาตรวจรหัสทีม",
@@ -190,14 +222,21 @@
     "french": "Français",
     "korean": "한국어"
   },
+  "languageSelect": {
+    "title": "เลือกภาษาของคุณ"
+  },
   "onboarding": {
-    "title1": "WorldShot",
-    "body1": "แบทเทิลด้วยรูปภาพ รับ SKR แข่งด้วยรูป โหวตเป็นกรรมการ รับรางวัล",
-    "title2": "วิธีเล่น",
-    "body2": "เชื่อมต่อวอลเล็ต → เข้าร่วมแบทเทิล (SOL หรือ SKR) → ลงคะแนนรูปของคนอื่น → รับ SKR",
+    "title1": "Snap World",
+    "body1": "ถ่ายรูปของคุณ เชื่อมต่อกับโลกผ่านภาพถ่าย",
+    "title2": "Battle & Earn",
+    "body2": "เข้าร่วมแบทเทิลและรับ SKR ได้ด้วย SOL หรือ Seeker Coin",
+    "title3": "Judge to Win",
+    "body3": "เป็นกรรมการและโหวต รับรางวัล SKR ทุกครั้งที่โหวตให้รูปที่โดนใจ",
+    "judgeHint": "คะแนนแบทเทิลตัดจากโหวตในแท็บ Judge แบบเรียลไทม์",
     "skip": "ข้าม",
     "next": "ถัดไป",
-    "getStarted": "เริ่มต้น"
+    "getStarted": "เริ่มต้น",
+    "connectWallet": "Connect Wallet"
   },
   "admin": {
     "title": "Syndicate HQ",

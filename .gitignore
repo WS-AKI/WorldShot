@@ -45,3 +45,20 @@ app-example
 
 # local debug logs
 .tmp-logcat.txt
+
+# internal development documents (not for public / judges)
+GEMINI_CONTEXT.md
+NEXT_STEPS.md
+START_APP.md
+assets/ICON_DESIGN_SPEC.md
+assets/images/monsters/REPLACEMENT_CHECKLIST.md
+docs/APP_EVALUATION_STRICT.md
+docs/HACKATHON_STRICT_EVALUATION.md
+docs/MONOLITH_STRICT_EVALUATION_CURRENT.md
+docs/DEMO_UX_IMPROVEMENTS_WIN.md
+docs/MONOLITH_HACKATHON_RE-EVALUATION.md
+docs/REFACTOR_PROGRESS.md
+docs/SERVER_AND_DEBUG.md
+docs/STORE_READINESS.md
+docs/SEEKER_TEST_AND_POLISH.md
+docs/DEMO_SUBMISSION_ROADMAP.md

@@ -10,9 +10,7 @@
 → **[審査用デモ：3分でできる手順](#審査用デモ3分でできる手順monolith-hackathon)** を参照してください。
 
 - **審査員用1枚スクリプト:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)  
-- **プライバシーポリシー:** [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)  
-- **2月末完成・提出ロードマップ:** [docs/DEMO_SUBMISSION_ROADMAP.md](docs/DEMO_SUBMISSION_ROADMAP.md)  
-- **Seeker 実機テスト → 修正 → 仕上げ → 動画・README:** [docs/SEEKER_TEST_AND_POLISH.md](docs/SEEKER_TEST_AND_POLISH.md)
+- **プライバシーポリシー:** [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)
 
 ---
 

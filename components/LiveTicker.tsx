@@ -29,16 +29,16 @@ const MOCK_ITEMS_EN: string[] = [
 ];
 
 const MOCK_ITEMS_JA: string[] = [
-  'User Aが100 SKRを獲得しました！🪙',
-  'User Bがバトルを開始しました！⚔️',
-  'User CがSTREET SNAPで勝利！🏆',
-  'User Dがジャッジで50 SKR獲得！',
-  'User EがGRAND MUSEUMにエントリー！📷',
-  'User Fが250 SKRを獲得！🎉',
-  'User Gが投票して+1 SKR！',
-  'User Hがバトルに勝利！+900 SKR',
-  'User Iが新規バトルに参加！',
-  'User Jが投票で100 SKR獲得！',
+  'User A earned 100 SKR! 🪙',
+  'User B started a battle! ⚔️',
+  'User C won STREET SNAP! 🏆',
+  'User D earned 50 SKR from judging!',
+  'User E entered GRAND MUSEUM! 📷',
+  'User F earned 250 SKR! 🎉',
+  'User G voted and got +1 SKR!',
+  'User H won a battle! +900 SKR',
+  'User I joined a new battle!',
+  'User J earned 100 SKR from votes!',
 ];
 
 const TICKER_DURATION_MS = 32000;

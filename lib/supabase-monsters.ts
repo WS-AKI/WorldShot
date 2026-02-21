@@ -3,7 +3,7 @@
  */
 import { supabase } from './supabase';
 import { EVOLUTION_STAGES, type EvolutionStageKey, type MonsterStyle } from '@/constants/evolution';
-import { selectMonster, type MonsterRank, type MonsterElement, parseMonsterId } from '@/src/constants/monsterData';
+import { MONSTER_DB, selectMonster, type MonsterRank, type MonsterElement, parseMonsterId } from '@/src/constants/monsterData';
 import { IS_DEMO_MODE } from '@/src/config/gameConfig';
 import { MONSTER_ASSETS } from '@/assets/monsterAssets';
 
@@ -35,6 +35,9 @@ export type MonsterRow = {
 };
 
 const EGG_IMAGE_URL = 'https://images.unsplash.com/photo-1484069555208-8f8bd8a83494';
+const DEMO_RANK_SEQUENCE: MonsterRank[] = ['n', 'r', 'sr', 'ur'];
+let demoRankSequenceIndex = 0;
+let demoSrElementIndex = 0;
 
 /**
  * 指定ウォレットが所有するモンスター一覧を取得（最新順）
@@ -64,17 +67,14 @@ export async function getMyMonsters(walletAddr: string): Promise<MonsterRow[]> {
 function selectEggRank(forceLegendary: boolean): MonsterRank {
   if (forceLegendary) return 'ur';
 
-  const r = Math.random();
-
   if (IS_DEMO_MODE) {
-    // デモ用: 「ちゃんとUR/SRが出た」と体感できるバランス
-    // ur: 15%, sr: 35%, r: 35%, n: 15%
-    if (r < 0.15) return 'ur';
-    if (r < 0.50) return 'sr';
-    if (r < 0.85) return 'r';
-    return 'n';
+    // Demo deterministic order: N -> R -> SR -> UR
+    const rank = DEMO_RANK_SEQUENCE[demoRankSequenceIndex % DEMO_RANK_SEQUENCE.length];
+    demoRankSequenceIndex += 1;
+    return rank;
   }
 
+  const r = Math.random();
   // 本番想定（仮）: ur: 1%, sr: 9%, r: 30%, n: 60%
   if (r < 0.01) return 'ur';
   if (r < 0.10) return 'sr';
@@ -382,7 +382,12 @@ export async function imprintHatchToBaby(
     return false;
   }
 
-  const rank = (existingMonster.egg_rank as MonsterRank) || 'ur'; // フォールバック: UR
+  // Normalize rank defensively to avoid unintended rank upgrade/fallback visuals.
+  const rawRank = String(existingMonster.egg_rank ?? '').toLowerCase().trim();
+  const rank: MonsterRank =
+    rawRank === 'ur' || rawRank === 'sr' || rawRank === 'r' || rawRank === 'n'
+      ? (rawRank as MonsterRank)
+      : 'n';
   const monsterElement = hatchElementToMonsterElement(element);
 
   if (!monsterElement) {
@@ -392,15 +397,29 @@ export async function imprintHatchToBaby(
     return false;
   }
 
+  // Demo override for scripted showcase:
+  // - UR hatches as fire only
+  // - SR alternates fire/dark
+  const effectiveElement: MonsterElement =
+    IS_DEMO_MODE && rank === 'ur'
+      ? 'fire'
+      : IS_DEMO_MODE && rank === 'sr'
+        ? (demoSrElementIndex++ % 2 === 0 ? 'water' : 'dark')
+        : monsterElement;
+
   // ランク×属性からモンスターを抽選
-  let selectedMonster = selectMonster(rank, monsterElement);
+  let selectedMonster = selectMonster(rank, effectiveElement);
+  if (IS_DEMO_MODE && effectiveElement === 'fire') {
+    const fixedUrFire01 = (MONSTER_DB.ur.fire ?? []).find((m) => m.id === 'ur_fire_01') ?? null;
+    if (fixedUrFire01) selectedMonster = fixedUrFire01;
+  }
   // フォールバック規則:
   // UR で該当属性が未定義の場合、ur.fire へ寄せて Primal Rex 系を優先する。
-  if (!selectedMonster && rank === 'ur' && monsterElement !== 'fire') {
+  if (!selectedMonster && rank === 'ur' && effectiveElement !== 'fire') {
     selectedMonster = selectMonster('ur', 'fire');
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       console.warn(
-        `imprintHatchToBaby: fallback rank=ur, element=${monsterElement} -> element=fire`
+        `imprintHatchToBaby: fallback rank=ur, element=${effectiveElement} -> element=fire`
       );
     }
   }
@@ -408,7 +427,7 @@ export async function imprintHatchToBaby(
   if (!selectedMonster) {
     // 該当するモンスターがない場合のフォールバック
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.warn(`imprintHatchToBaby: no monster found for rank=${rank}, element=${monsterElement}`);
+      console.warn(`imprintHatchToBaby: no monster found for rank=${rank}, element=${effectiveElement}`);
     }
     // デフォルトのモンスター情報で進める
     const nextStage = EVOLUTION_STAGES.BABY;
@@ -445,10 +464,26 @@ export async function imprintHatchToBaby(
   // モンスター画像URLを取得（baby ステージ）
   // 実際の画像解決はクライアント側で monster_key から行う
   const monsterImageUrl = getMonsterImageUrlFromKey(selectedMonster.id, 'baby');
+  const parsedSelected = parseMonsterId(selectedMonster.id);
+  const selectedType: MonsterType =
+    parsedSelected?.element === 'fire'
+      ? 'FIRE'
+      : parsedSelected?.element === 'water'
+        ? 'WATER'
+        : parsedSelected?.element === 'thunder'
+          ? 'THUNDER'
+          : parsedSelected?.element === 'dark' || parsedSelected?.element === 'shadow'
+            ? 'DARK'
+            : parsedSelected?.element === 'forest'
+              ? 'FOREST'
+              : parsedSelected?.element === 'light'
+                ? 'LIGHT'
+                : element;
 
   const updatePayload: Record<string, unknown> = {
     status: nextStage.status,
-    type: element,
+    // Keep DB type aligned with selected monster key/asset.
+    type: selectedType,
     image_url: monsterImageUrl,
     level: nextStage.defaultLevel,
     name: selectedMonster.name, // モンスターデータベースの名前を使用

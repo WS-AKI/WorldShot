@@ -1,6 +1,6 @@
 # プライバシーポリシー（WorldShot）
 
-**最終更新:** 2025年2月
+**最終更新:** 2026年2月
 
 WorldShot（以下「本アプリ」）は、Monolith Hackathon（Solana Mobile）向けデモアプリです。ユーザーのプライバシーを尊重します。
 
@@ -34,7 +34,8 @@ WorldShot（以下「本アプリ」）は、Monolith Hackathon（Solana Mobile�
 
 ## 4. お問い合わせ
 
-本ポリシーに関するお問い合わせは、本アプリのリポジトリ（GitHub）の Issue またはオーナーにご連絡ください。
+本ポリシーに関するお問い合わせは、下記 GitHub リポジトリの Issue よりご連絡ください。  
+**https://github.com/WS-AKI/WorldShot/issues**
 
 ---
 

@@ -35,12 +35,16 @@ export const MONSTER_DB: Record<
   sr: {
     thunder: [
       { id: 'sr_thunder_01', name: 'Thunder Griffin', weight: 100 },
+      { id: 'sr_thunder_02', name: 'Volt Chimaera', weight: 70 },
     ],
     dark: [
       { id: 'sr_dark_01', name: 'Anubis Lord', weight: 100 },
     ],
     fire: [
       { id: 'sr_fire_01', name: 'Flame Wyvern', weight: 100 },
+    ],
+    water: [
+      { id: 'sr_water_01', name: 'Tidal Leviathan', weight: 100 },
     ],
   },
   r: {
@@ -51,9 +55,11 @@ export const MONSTER_DB: Record<
       { id: 'r_water_01', name: 'Aqua Serpent', weight: 100 },
     ],
   },
-  // n ランクは、現時点では専用モンスター画像を用意していないため、
-  // MONSTER_DB からは外しておき、imprintHatchToBaby 側のフォールバック表示を使う。
-  n: {},
+  n: {
+    dark: [
+      { id: 'n_dark_01', name: 'Shadow Pup', weight: 100 },
+    ],
+  },
 };
 
 /**

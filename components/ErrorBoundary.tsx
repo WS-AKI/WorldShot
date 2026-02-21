@@ -52,9 +52,9 @@ export class ErrorBoundary extends Component<Props, State> {
         <View style={styles.container}>
           <View style={styles.card}>
             <Text style={styles.emoji}>⚠️</Text>
-            <Text style={styles.title}>問題が発生しました</Text>
+            <Text style={styles.title}>Something went wrong</Text>
             <Text style={styles.message}>
-              予期せぬエラーが発生しました。アプリは停止せずにこの画面で待機しています。
+              An unexpected error occurred. The app is still running and waiting on this screen.
             </Text>
             {__DEV__ && this.state.error && (
               <Text style={styles.debug} numberOfLines={3}>
@@ -65,7 +65,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <Text style={styles.label}>{this.props.fallbackLabel}</Text>
             )}
             <NeonButton onPress={this.handleRetry} style={styles.button}>
-              再試行
+              Retry
             </NeonButton>
           </View>
         </View>

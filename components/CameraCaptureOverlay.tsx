@@ -30,11 +30,11 @@ type Props = {
 };
 
 const DEFAULT_LABELS = {
-  cancel: 'キャンセル',
-  takePhoto: '撮影',
-  permissionTitle: 'カメラの許可',
-  permissionMessage: '写真を撮るにはカメラへのアクセスを許可してください。',
-  permissionButton: '許可する',
+  cancel: 'Cancel',
+  takePhoto: 'Take Photo',
+  permissionTitle: 'Camera Access',
+  permissionMessage: 'Please allow camera access to take photos.',
+  permissionButton: 'Allow',
 };
 
 export function CameraCaptureOverlay({

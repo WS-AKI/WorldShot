@@ -191,6 +191,31 @@ export async function getActiveBattlesForVoting(
 }
 
 /**
+ * ジャッジ体験用: 自分が直近でエントリーした写真URLを1件返す。
+ * 「毎回自分の写真で審査練習したい」導線で利用する。
+ */
+export async function getLatestMyBattlePhotoForJudge(
+  creator_address: string
+): Promise<string | null> {
+  if (!creator_address?.trim()) return null;
+  const addr = creator_address.trim();
+  const { data, error } = await supabase
+    .from('battles')
+    .select('photo_url')
+    .eq('creator_address', addr)
+    .not('photo_url', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('getLatestMyBattlePhotoForJudge error:', error);
+    return null;
+  }
+  return (data as { photo_url?: string | null } | null)?.photo_url ?? null;
+}
+
+/**
  * 指定ユーザーが既に投票した battle_id 一覧を取得（重複投票防止用）
  */
 export async function getVotedBattleIds(voter_address: string): Promise<string[]> {

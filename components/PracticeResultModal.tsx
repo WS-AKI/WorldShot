@@ -1,14 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { Modal, StyleSheet, Text, View, TouchableOpacity, Animated, Dimensions, ImageBackground } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { SkrCountUp } from '@/components/SkrCountUp';
 import { useLocale } from '@/contexts/locale-context';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-// Confetti: lighter amount to avoid visual clutter
-const CONFETTI_COUNT = 48;
+// Confetti: keep very light so result image remains the hero
+const CONFETTI_COUNT = 24;
 const CONFETTI_DURATION_MS = 2600;
 const CONFETTI_SPAWN_WINDOW_MS = 900;
 const CONFETTI_COLORS = ['#ffd700', '#00f3ff', '#ff0055', '#00ff9d', '#bf00ff', '#ff6b35', '#ffffff'];
@@ -183,9 +182,14 @@ export function PracticeResultModal({
 }: PracticeResultModalProps) {
   const { t } = useLocale();
   const isReal = variant === 'real';
+  const hapticTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const handlePrimary = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (result === 'win') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    } else {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    }
     if (isReal) onClose();
     else onRetry();
   };
@@ -201,9 +205,24 @@ export function PracticeResultModal({
   };
 
   useEffect(() => {
+    hapticTimersRef.current.forEach((timer) => clearTimeout(timer));
+    hapticTimersRef.current = [];
     if (visible && result === 'win') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const pulse1 = setTimeout(() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      }, 120);
+      const pulse2 = setTimeout(() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      }, 280);
+      hapticTimersRef.current.push(pulse1, pulse2);
+    } else if (visible) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     }
+    return () => {
+      hapticTimersRef.current.forEach((timer) => clearTimeout(timer));
+      hapticTimersRef.current = [];
+    };
   }, [visible, result]);
 
   if (!visible) return null;
@@ -224,29 +243,20 @@ export function PracticeResultModal({
       statusBarTranslucent
       onRequestClose={handleClose}
     >
-      {/* 共通: ネオン背景（勝利・敗北とも） */}
-      <LinearGradient
-        colors={[
-          'rgba(20,10,40,0.98)',
-          'rgba(40,15,60,0.95)',
-          'rgba(15,25,45,0.96)',
-        ]}
-        style={styles.neonOverlay}
-      >
-        {/* 放射状ネオンは抑えめにして情報の可読性を優先 */}
-        <View style={[styles.radialNeon, styles.radialPurple]} />
+      {/* 背景は黒で固定し、画像の視認性を最優先 */}
+      <View style={styles.neonOverlay}>
         {/* 勝利演出は練習時のみ軽く表示 */}
         {showCelebration && <ConfettiCannon />}
 
         <View style={[styles.card, isWin && styles.cardWin]}>
-          <ImageBackground source={resultArtwork} style={styles.resultArtworkBg} imageStyle={styles.resultArtworkImage}>
+          <ImageBackground
+            source={resultArtwork}
+            style={styles.resultVisual}
+            imageStyle={[styles.resultArtworkImage, isWin ? styles.resultArtworkImageWin : styles.resultArtworkImageLose]}
+          >
             <View style={[styles.resultArtworkScrim, isWin ? styles.resultArtworkScrimWin : styles.resultArtworkScrimLose]} />
           </ImageBackground>
           <View style={styles.cardContent}>
-            {!isWin && (
-              <Text style={styles.loseEyebrow}>{t('result.loseHeader')}</Text>
-            )}
-            {/* Main */}
             <Text
               style={[
                 styles.resultLabel,
@@ -255,11 +265,6 @@ export function PracticeResultModal({
             >
               {isWin ? t('result.winLabel') : t('result.loseLabel')}
             </Text>
-
-            {isWin && (
-              <Text style={styles.winSubtext}>{t('result.winSubtext')}</Text>
-            )}
-
             <View style={[styles.prizeBox, isWin && styles.prizeBoxWin]}>
               <View style={styles.prizeRow}>
                 <Text style={[styles.prizeLabel, isWin ? styles.prizeTextWin : styles.prizeLabelLose]}>
@@ -273,12 +278,6 @@ export function PracticeResultModal({
                 />
               </View>
             </View>
-
-            {!isReal && (
-              <Text style={styles.note}>
-                {t('result.practiceNote')}
-              </Text>
-            )}
 
             <View style={styles.buttonRow}>
               <TouchableOpacity
@@ -302,7 +301,7 @@ export function PracticeResultModal({
             </View>
           </View>
         </View>
-      </LinearGradient>
+      </View>
     </Modal>
   );
 }
@@ -313,28 +312,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-  },
-  radialNeon: {
-    position: 'absolute',
-    width: SCREEN_WIDTH * 1.3,
-    height: SCREEN_HEIGHT * 0.9,
-    borderRadius: SCREEN_WIDTH,
-    backgroundColor: 'transparent',
-    borderWidth: 110,
-    top: -SCREEN_HEIGHT * 0.06,
-  },
-  radialPurple: {
-    borderColor: 'rgba(139,92,246,0.12)',
-    left: -SCREEN_WIDTH * 0.12,
+    backgroundColor: '#000',
   },
   card: {
     width: '100%',
     maxWidth: 340,
     backgroundColor: 'rgba(8, 8, 14, 0.9)',
     borderRadius: 20,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.3)',
+    padding: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -345,24 +332,36 @@ const styles = StyleSheet.create({
     zIndex: 15,
     overflow: 'hidden',
   },
-  resultArtworkBg: {
-    ...StyleSheet.absoluteFillObject,
+  resultVisual: {
+    width: '100%',
+    height: 292,
+    backgroundColor: '#000',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   resultArtworkImage: {
-    opacity: 0.82,
+    opacity: 1,
+  },
+  resultArtworkImageWin: {
+    opacity: 1,
+  },
+  resultArtworkImageLose: {
+    opacity: 0.95,
   },
   resultArtworkScrim: {
     ...StyleSheet.absoluteFillObject,
   },
   resultArtworkScrimWin: {
-    backgroundColor: 'rgba(7, 7, 12, 0.62)',
+    backgroundColor: 'rgba(0, 0, 0, 0.06)',
   },
   resultArtworkScrimLose: {
-    backgroundColor: 'rgba(3, 3, 7, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
   },
   cardContent: {
     width: '100%',
-    zIndex: 2,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
     alignItems: 'center',
   },
   cardWin: {
@@ -371,26 +370,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 20,
   },
-  loseEyebrow: {
-    color: 'rgba(255,120,120,0.92)',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.3,
-    marginBottom: 6,
-    textTransform: 'uppercase',
-    textShadowColor: 'rgba(0,0,0,0.4)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 4,
-  },
   resultLabel: {
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '900',
-    letterSpacing: 2,
-    marginBottom: 8,
+    letterSpacing: 1,
+    marginBottom: 10,
   },
   resultLabelWin: {
     color: COLORS.gold,
-    fontSize: 42,
+    fontSize: 36,
     textShadowColor: 'rgba(0,0,0,0.45)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 8,
@@ -400,16 +388,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.45)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 8,
-  },
-  winSubtext: {
-    color: 'rgba(255,255,255,0.95)',
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 18,
-    letterSpacing: 0.4,
-    textShadowColor: 'rgba(0,0,0,0.35)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
   },
   prizeBox: {
     flexDirection: 'row',
@@ -421,7 +399,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.42)',
-    marginBottom: 16,
+    marginBottom: 14,
     width: '100%',
   },
   prizeBoxWin: {
@@ -451,7 +429,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 5,
   },
   prizeTextWin: {
-    fontSize: 30,
+    fontSize: 28,
     textShadowColor: 'rgba(0,0,0,0.5)',
     textShadowRadius: 8,
   },
@@ -468,12 +446,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.4)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 6,
-  },
-  note: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.78)',
-    marginBottom: 18,
-    textAlign: 'center',
   },
   buttonRow: {
     width: '100%',
@@ -508,9 +480,10 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   btnHome: {
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: 'rgba(255,255,255,0.22)',
+    opacity: 0.9,
   },
   btnHomeText: {
     color: COLORS.textDim,

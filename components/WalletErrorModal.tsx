@@ -27,10 +27,10 @@ type Props = {
 };
 
 const DEFAULT_COPY = {
-  title: 'ウォレットに接続できません',
-  hint: 'Phantom などのウォレットアプリを開き、WorldShot からの接続リクエストを承認してください。ウォレットがインストールされていない場合は、Solana 対応ウォレットをインストールしてから再度お試しください。',
-  retry: '再接続',
-  close: '閉じる',
+  title: 'Could not connect to wallet',
+  hint: 'Open a wallet app such as Phantom and approve the connection request from WorldShot. If you do not have a wallet installed, install a Solana-compatible wallet and try again.',
+  retry: 'Reconnect',
+  close: 'Close',
 };
 
 /**

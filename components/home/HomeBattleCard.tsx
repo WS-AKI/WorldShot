@@ -14,12 +14,15 @@ type Props = {
   opponentPhotoUrl?: string | null;
   /** true = 実在プレイヤーとマッチ、false = Bot 対戦 */
   isRealMatch?: boolean;
+  /** true = 相手検索中でまだ相手写真が未確定 */
+  isMatching?: boolean;
   labels: {
     battleInProgress: string;
     rivalRate: string;
     you: string;
     rival: string;
     firstTo15: string;
+    matchingOpponent?: string;
   };
   /** リアルバトル時のみ表示。「Judge の投票でスコアが更新されます」など */
   votesFromJudgeLabel?: string | null;
@@ -33,17 +36,27 @@ export function HomeBattleCard({
   modeLabel,
   opponentPhotoUrl,
   isRealMatch,
+  isMatching = false,
   labels,
   votesFromJudgeLabel,
 }: Props) {
+  const safeOpponentPhotoUrl =
+    opponentPhotoUrl && opponentPhotoUrl !== myPhotoUri ? opponentPhotoUrl : null;
+  const showMatchingState = isMatching && !safeOpponentPhotoUrl;
+  const matchBadgeText = showMatchingState ? 'MATCHING' : isRealMatch ? 'LIVE MATCH' : 'vs Bot';
   const progressWidth = `${Math.min(100, (myVotes / 15) * 100)}%`;
   return (
     <GlassCard style={styles.card}>
       <View style={styles.matchHeader}>
         <Text style={styles.matchTitle}>{labels.battleInProgress}</Text>
         {isRealMatch !== undefined && (
-          <View style={[styles.matchBadge, isRealMatch ? styles.matchBadgeLive : styles.matchBadgeBot]}>
-            <Text style={styles.matchBadgeText}>{isRealMatch ? 'LIVE MATCH' : 'vs Bot'}</Text>
+          <View
+            style={[
+              styles.matchBadge,
+              showMatchingState ? styles.matchBadgeMatching : isRealMatch ? styles.matchBadgeLive : styles.matchBadgeBot,
+            ]}
+          >
+            <Text style={styles.matchBadgeText}>{matchBadgeText}</Text>
           </View>
         )}
         <Text style={styles.rivalRate}>{labels.rivalRate}: {rivalRate ?? 0}%</Text>
@@ -64,15 +77,20 @@ export function HomeBattleCard({
         <View style={styles.scoreBox}>
           <ObeliskFrame
             state={oppVotes > myVotes ? 'win' : 'active'}
-            imageSource={opponentPhotoUrl ? { uri: opponentPhotoUrl } : undefined}
+            imageSource={safeOpponentPhotoUrl ? { uri: safeOpponentPhotoUrl } : undefined}
             width={76}
             height={132}
             renderPlaceholder={() => (
               <View style={styles.obeliskPlaceholder}>
-                <Text style={styles.oppPlaceholder}>?</Text>
+                <Text style={styles.oppPlaceholder}>{isMatching ? 'MATCHING...' : '...'}</Text>
               </View>
             )}
           />
+          {showMatchingState && (
+            <View style={styles.matchingPill}>
+              <Text style={styles.matchingPillText}>{labels.matchingOpponent ?? 'MATCHING...'}</Text>
+            </View>
+          )}
           <Text style={styles.scoreNum}>{oppVotes}</Text>
           <Text style={styles.scoreLabel}>{labels.rival}</Text>
         </View>
@@ -95,6 +113,7 @@ const styles = StyleSheet.create({
   matchBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   matchBadgeLive: { backgroundColor: 'rgba(0,255,157,0.25)', borderWidth: 1, borderColor: COLORS.success },
   matchBadgeBot: { backgroundColor: 'rgba(136,155,181,0.2)', borderWidth: 1, borderColor: COLORS.textDim },
+  matchBadgeMatching: { backgroundColor: 'rgba(0,243,255,0.18)', borderWidth: 1, borderColor: COLORS.primary },
   matchBadgeText: { color: COLORS.text, fontSize: 10, fontWeight: '700' },
   rivalRate: { color: COLORS.secondary, fontSize: 10 },
   formationText: { color: COLORS.textDim, fontSize: 11, marginBottom: 10, textAlign: 'center' },
@@ -130,7 +149,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#14141f',
   },
-  oppPlaceholder: { fontSize: 24, color: COLORS.textDim },
+  oppPlaceholder: { fontSize: 14, color: COLORS.textDim, fontWeight: '700', letterSpacing: 0.5 },
+  matchingPill: {
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(0,243,255,0.55)',
+    backgroundColor: 'rgba(0,243,255,0.15)',
+  },
+  matchingPillText: {
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   scoreNum: { color: '#fff', fontSize: 24, fontWeight: '900' },
   scoreLabel: { color: COLORS.textDim, fontSize: 10 },
   vsText: { color: '#555', fontSize: 20, fontWeight: '900', fontStyle: 'italic' },

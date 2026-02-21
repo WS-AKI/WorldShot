@@ -8,6 +8,7 @@ import { MIN_TAP_SIZE, Radius, Spacing } from '@/constants/design';
 
 type Props = {
   onPress?: (event: GestureResponderEvent) => void;
+  onLongPress?: (event: GestureResponderEvent) => void;
   disabled?: boolean;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -18,7 +19,7 @@ type Props = {
  * - 押下時に Haptics + スケールアニメーション（PressableScale）でリッチなフィードバックを提供
  * - 44x44px 以上のタップ領域とネオンシャドウを備えたボタン
  */
-export function NeonButton({ onPress, disabled, children, style }: Props) {
+export function NeonButton({ onPress, onLongPress, disabled, children, style }: Props) {
   const handlePress = async (event: GestureResponderEvent) => {
     if (disabled) return;
     try {
@@ -33,6 +34,7 @@ export function NeonButton({ onPress, disabled, children, style }: Props) {
     <PressableScale
       activeScale={0.96}
       onPress={handlePress}
+      onLongPress={onLongPress}
       disabled={disabled}
       style={[
         styles.button,

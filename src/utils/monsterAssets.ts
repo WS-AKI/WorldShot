@@ -116,11 +116,38 @@ export function getMonsterImageFromKey(
   const exact = assetsMap[`${normalizedKey}_${targetStage}`];
   if (exact) return exact;
 
-  // 2) 同じ個体の反対ステージ（ADULT が無ければ BABY を使う）
+  // 2) 卵由来の表示（BABY/HATCHED）は ADULT 画像に絶対フォールバックしない。
+  //    先に同 rank+element の別IDの BABY を探し、なければ legacy の BABY に落とす。
+  if (targetStage === 'baby') {
+    const parts = normalizedKey.split('_');
+    const rank = parts[0] ?? '';
+    const element = parts[1] ?? '';
+    const sameFamilyPrefix = rank && element ? `${rank}_${element}_` : '';
+    if (sameFamilyPrefix) {
+      const familyBaby = Object.keys(assetsMap).find(
+        (k) => k.startsWith(sameFamilyPrefix) && k.endsWith('_baby')
+      );
+      if (familyBaby) return assetsMap[familyBaby];
+    }
+
+    const elementToLegacy: Record<string, keyof typeof LEGACY_MONSTER_ASSETS.BABY> = {
+      fire: 'FIRE',
+      water: 'WATER',
+      thunder: 'THUNDER',
+      dark: 'WATER',
+      light: 'LIGHT',
+      shadow: 'WATER',
+      forest: 'FIRE',
+    };
+    const legacyKey = elementToLegacy[element] ?? 'FIRE';
+    return LEGACY_MONSTER_ASSETS.BABY[legacyKey] ?? LEGACY_MONSTER_ASSETS.BABY.FIRE;
+  }
+
+  // 3) ADULT 表示時のみ、同じ個体の BABY を代替として許可する。
   const oppositeExact = assetsMap[`${normalizedKey}_${oppositeStage}`];
   if (oppositeExact) return oppositeExact;
 
-  // 3) 同 rank+element の別IDを探索（例: sr_thunder_02_*）
+  // 4) 同 rank+element の別IDを探索（例: sr_thunder_02_*）
   const parts = normalizedKey.split('_');
   const rank = parts[0] ?? '';
   const element = parts[1] ?? '';
@@ -137,7 +164,7 @@ export function getMonsterImageFromKey(
     if (familyOpposite) return assetsMap[familyOpposite];
   }
 
-  // 4) 属性ベースの従来フォールバック（最低限、卵に落とさない）
+  // 5) 属性ベースの従来フォールバック（最低限、卵に落とさない）
   const elementToLegacy: Record<string, keyof typeof LEGACY_MONSTER_ASSETS.BABY> = {
     fire: 'FIRE',
     water: 'WATER',
@@ -148,9 +175,6 @@ export function getMonsterImageFromKey(
     forest: 'FIRE',
   };
   const legacyKey = elementToLegacy[element] ?? 'FIRE';
-  if (targetStage === 'baby') {
-    return LEGACY_MONSTER_ASSETS.BABY[legacyKey] ?? LEGACY_MONSTER_ASSETS.BABY.FIRE;
-  }
   return LEGACY_MONSTER_ASSETS.ADULT[legacyKey] ?? LEGACY_MONSTER_ASSETS.ADULT.FIRE;
 }
 

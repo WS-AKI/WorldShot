@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  type AppStateStatus,
   Alert,
   StyleSheet,
   Text,
@@ -43,10 +45,12 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
 import { EvolutionEffectOverlay } from '@/components/EvolutionEffectOverlay';
 import { COLORS, Spacing } from '@/constants/design';
-import { getShowDemoButtonLabels } from '@/lib/demo-ui-prefs';
-import { Audio, Video, ResizeMode } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import {
   getCrackLeadMs,
+  getHatchTransitionVideoSource,
+  getSummonSfxStartDelayMs,
   getSummonVideoConfig,
   getVideoRevealDelayMs,
   normalizeEggRank,
@@ -66,11 +70,49 @@ const ANIM_SHAKE_MS = 800;
 const ANIM_FLASH_MS = 1200;
 const ANIM_TOTAL_MS = 2500;
 const OWNED_ITEM_SIZE = 72;
-const EVOLUTION_UR_FIRE_VIDEO = require('@/assets/videos/effects/evolution-ur-fire-ground-cracks-watermarked.mp4');
-const EVOLUTION_SR_DARK_VIDEO = require('@/assets/videos/effects/evolution-sr-dark-singularity-watermarked.mp4');
-const EVOLUTION_SR_WATER_VIDEO = require('@/assets/videos/effects/evolution-sr-water-spiraling-watermarked.mp4');
-const UR_HATCH_TRANSITION_VIDEO = require('@/assets/videos/effects/summon-ur-all-energy-watermarked.mp4');
+const EVOLUTION_UR_FIRE_VIDEO = require('@/assets/videos/effects/evolution-ur-fire-ground-cracks-lite.mov');
+const EVOLUTION_SR_DARK_VIDEO = require('@/assets/videos/effects/evolution-sr-dark-singularity-lite.mov');
+const EVOLUTION_SR_WATER_VIDEO = require('@/assets/videos/effects/evolution-sr-water-spiraling-refresh-lite540.mp4');
 const PRIMAL_REX_MONSTER_KEY = 'ur_fire_01';
+
+type LoopingVideoLayerProps = {
+  source: number;
+  style?: any;
+  loop?: boolean;
+  onFinish?: () => void;
+};
+
+function LoopingVideoLayer({ source, style, loop = true, onFinish }: LoopingVideoLayerProps) {
+  const player = useVideoPlayer(source, (videoPlayer) => {
+    videoPlayer.loop = loop;
+    videoPlayer.muted = true;
+    videoPlayer.play();
+  });
+
+  useEffect(() => {
+    player.loop = loop;
+    player.muted = true;
+    player.play();
+  }, [loop, player]);
+
+  useEffect(() => {
+    if (!onFinish) return;
+    // expo-av の onPlaybackStatusUpdate(didJustFinish) 相当
+    const sub = player.addListener('playToEnd', onFinish);
+    return () => sub.remove();
+  }, [onFinish, player]);
+
+  return (
+    <VideoView
+      player={player}
+      style={style}
+      contentFit="cover"
+      nativeControls={false}
+      fullscreenOptions={{ enable: false }}
+      allowsPictureInPicture={false}
+    />
+  );
+}
 
 type Phase = 'IDLE' | 'ANIMATING' | 'RESULT';
 type AnimationState = 'idle' | 'charging' | 'exploding';
@@ -91,8 +133,18 @@ type ResultMonster = {
   monster_key?: string | null;
 };
 
+function isResultEgg(monster: ResultMonster | null | undefined): boolean {
+  if (!monster) return false;
+  // Prefer status because type can be stale in some flows.
+  return (monster.status ?? null) === 'EGG';
+}
+
+function canAncientHatch(eggRank: string | null | undefined): boolean {
+  // Ancient variant is only allowed for UR eggs.
+  return normalizeEggRank(eggRank) === 'ur';
+}
+
 type ResultHatchPhase = 'idle' | 'analyzing' | 'hatching' | 'done';
-type DemoMode = 'short' | 'full';
 const DEMO_ELEMENT_CYCLE: HatchElement[] = ['FIRE', 'WATER', 'THUNDER', 'DARK'];
 
 function stableHash(input: string): number {
@@ -182,6 +234,14 @@ function getMonsterImageSource(row: MonsterRow): { uri: string } | number {
 
 function getResultMonsterImageSource(rm: ResultMonster): { uri: string } | number {
   const stage = (rm.status === 'BABY' || rm.status === 'HATCHED' ? 'BABY' : rm.status === 'ADULT' ? 'ADULT' : 'EGG') as MonsterStage;
+  // 卵表示は rarity ではなく egg_rank を優先し、SR/R を正しく描き分ける。
+  if (stage === 'EGG' && rm.egg_rank) {
+    try {
+      return getEggImageFromRank(rm.egg_rank) as { uri: string } | number;
+    } catch {
+      // fallback to generic resolver below
+    }
+  }
   // 結果表示も monster_key があれば ID ベース画像を優先
   if (rm.monster_key && (stage === 'BABY' || stage === 'ADULT')) {
     const keyStage = stage === 'ADULT' ? 'adult' : 'baby';
@@ -214,8 +274,18 @@ function getEvolutionVideoSourceForMonster(monster: MonsterRow | null): number |
   return undefined;
 }
 
-function isUrEggRank(rank: string | null | undefined): boolean {
-  return normalizeEggRank(rank) === 'ur';
+function getEvolutionFrameModeForMonster(monster: MonsterRow | null): 'cover' | 'contain' {
+  if (!monster) return 'cover';
+  const key = (monster.monster_key ?? '').toLowerCase();
+  const type = (monster.type ?? '').toUpperCase();
+  const rank = normalizeEggRank(monster.egg_rank ?? null);
+  const isSrFamily = rank === 'sr' || key.startsWith('sr_');
+  const isSrDark = key.startsWith('sr_dark_') || (isSrFamily && type === 'DARK');
+  const isSrWater = key.startsWith('sr_water_') || (isSrFamily && type === 'WATER');
+  const isUrFire01 = key === PRIMAL_REX_MONSTER_KEY || (rank === 'ur' && type === 'FIRE');
+  // Show full body for heavy close-up effects.
+  if (isSrDark || isSrWater || isUrFire01) return 'contain';
+  return 'cover';
 }
 
 function getEvolutionPhaseDurationsMs(monster: MonsterRow): {
@@ -229,12 +299,18 @@ function getEvolutionPhaseDurationsMs(monster: MonsterRow): {
   const isSrFamily = rank === 'sr' || key.startsWith('sr_');
   const isSrDark = key.startsWith('sr_dark_') || (isSrFamily && type === 'DARK');
   const isSrWater = key.startsWith('sr_water_') || (isSrFamily && type === 'WATER');
+  const isUrFire01 = key === PRIMAL_REX_MONSTER_KEY || (rank === 'ur' && type === 'FIRE');
   if (isSrDark) {
-    // Dark singularity video is longer; keep it on screen.
-    return { concentration: 2400, transformation: 1900, explosion: 1200 };
+    // Keep dark effect punchy and prevent visible looping.
+    return { concentration: 1700, transformation: 1300, explosion: 850 };
   }
   if (isSrWater) {
-    return { concentration: 2100, transformation: 1600, explosion: 1000 };
+    // Keep SR water adult reveal longer for clearer showcase.
+    return { concentration: 2900, transformation: 2400, explosion: 1700 };
+  }
+  if (isUrFire01) {
+    // Keep UR fire on screen longer without increasing asset size.
+    return { concentration: 2600, transformation: 2100, explosion: 1300 };
   }
   return { concentration: 1500, transformation: 1200, explosion: 800 };
 }
@@ -311,11 +387,14 @@ export default function GachaScreen() {
   const [evoPhase, setEvoPhase] = useState<'idle' | 'concentration' | 'transformation' | 'explosion' | 'fanfare'>('idle');
   const [evolvedToAdult, setEvolvedToAdult] = useState(false);
   const pendingResultRef = useRef<ResultMonster | null>(null);
-  const summonSfxRef = useRef<Record<SummonSfxLayer, Partial<Record<EggRank, Audio.Sound>>>>({
+  const summonSfxRef = useRef<Record<SummonSfxLayer, Partial<Record<EggRank, ReturnType<typeof createAudioPlayer>>>>>({
     charge: {},
     crack: {},
   });
+  const evolutionSfxPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
   const summonSfxTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const summonSfxTokenRef = useRef(0);
+  const summonAudioModeReadyRef = useRef(false);
 
   type HatchFlowStep = 'idle' | 'camera' | 'confirm' | 'analyzing' | 'element' | 'hatching';
   const [hatchFlow, setHatchFlow] = useState<HatchFlowStep>('idle');
@@ -327,13 +406,9 @@ export default function GachaScreen() {
   const [resultHatchPhotoUri, setResultHatchPhotoUri] = useState<string | null>(null);
   const [resultHatchPhase, setResultHatchPhase] = useState<ResultHatchPhase>('idle');
   const [resultHatchElement, setResultHatchElement] = useState<HatchElement | null>(null);
+  const [summonVideoSession, setSummonVideoSession] = useState(0);
   const demoElementCycleRef = useRef(0);
-  const [demoSequenceRunning, setDemoSequenceRunning] = useState(false);
-  const [demoSequenceLabel, setDemoSequenceLabel] = useState('');
-  const [demoSequenceStep, setDemoSequenceStep] = useState(0);
-  const [demoElapsedSec, setDemoElapsedSec] = useState(0);
-  const [demoSequenceMode, setDemoSequenceMode] = useState<DemoMode>('short');
-  const [showDemoButtonLabels, setShowDemoButtonLabels] = useState(true);
+  const quickHatchLongPressTriggeredRef = useRef(false);
   const resultHatchShakeX = useSharedValue(0);
   const resultHatchFlashOpacity = useSharedValue(0);
 
@@ -345,6 +420,9 @@ export default function GachaScreen() {
   const fanfareScale = useSharedValue(0);
   const fanfareFlip = useSharedValue(0);
   const fanfareFloat = useSharedValue(0);
+  const fanfareAuraScale = useSharedValue(0.9);
+  const fanfareAuraOpacity = useSharedValue(0);
+  const fanfareHaloSpin = useSharedValue(0);
   
   // ガチャ演出用のアニメーション値
   const [animationState, setAnimationState] = useState<AnimationState>('idle');
@@ -361,10 +439,10 @@ export default function GachaScreen() {
   const purpleGlowOpacity = useSharedValue(0);
   const lightningFlashOpacity = useSharedValue(0);
   const eggScale = useSharedValue(1);
-  const DEMO_MS = IS_DEMO_MODE ? 0.5 : 1;
-  const HATCH_ANALYZE_MS = IS_DEMO_MODE ? 1400 : 2500;
-  const HATCH_ELEMENT_REVEAL_MS = IS_DEMO_MODE ? 900 : 1500;
-  const RESULT_HATCH_ANALYZE_MS = IS_DEMO_MODE ? 1200 : 1800;
+  const DEMO_MS = 1;
+  const HATCH_ANALYZE_MS = 700;
+  const HATCH_ELEMENT_REVEAL_MS = 400;
+  const RESULT_HATCH_ANALYZE_MS = 600;
 
   const phaseRef = useRef<Phase>(phase);
   const resultMonsterRef = useRef<ResultMonster | null>(resultMonster);
@@ -380,29 +458,6 @@ export default function GachaScreen() {
     resultHatchPhaseRef.current = resultHatchPhase;
   }, [resultHatchPhase]);
 
-  useEffect(() => {
-    if (!demoSequenceRunning) {
-      setDemoElapsedSec(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setDemoElapsedSec((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [demoSequenceRunning]);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      getShowDemoButtonLabels().then((visible) => {
-        if (active) setShowDemoButtonLabels(visible);
-      });
-      return () => {
-        active = false;
-      };
-    }, [])
-  );
-
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const waitUntil = async (cond: () => boolean, timeoutMs: number, pollMs = 100): Promise<boolean> => {
     const start = Date.now();
@@ -413,51 +468,167 @@ export default function GachaScreen() {
     return cond();
   };
 
+  const resetResultHatchFlow = useCallback(() => {
+    setResultHatchPhase('idle');
+    setResultHatchPhotoUri(null);
+    setResultHatchElement(null);
+    quickHatchLongPressTriggeredRef.current = false;
+  }, []);
+
   const clearSummonSfxTimers = useCallback(() => {
     summonSfxTimersRef.current.forEach((timer) => clearTimeout(timer));
     summonSfxTimersRef.current = [];
+    summonSfxTokenRef.current += 1;
+  }, []);
+
+  const stopSummonSfxPlayback = useCallback(async () => {
+    const allSounds = [
+      ...Object.values(summonSfxRef.current.charge),
+      ...Object.values(summonSfxRef.current.crack),
+    ].filter(Boolean) as ReturnType<typeof createAudioPlayer>[];
+    await Promise.all(allSounds.map(async (sound) => {
+      try {
+        sound.pause();
+        await sound.seekTo(0);
+      } catch {
+        // noop
+      }
+    }));
+  }, []);
+
+  const stopEvolutionSfxPlayback = useCallback(async () => {
+    const player = evolutionSfxPlayerRef.current;
+    if (!player) return;
+    try {
+      player.pause();
+    } catch {
+      // noop
+    }
+  }, []);
+
+  const ensureSummonAudioMode = useCallback(async (): Promise<boolean> => {
+    if (summonAudioModeReadyRef.current) return true;
+    try {
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: 'duckOthers',
+        shouldRouteThroughEarpiece: false,
+      });
+      summonAudioModeReadyRef.current = true;
+      return true;
+    } catch {
+      // Retry with a minimal payload for wider runtime compatibility.
+      try {
+        await setAudioModeAsync({ playsInSilentMode: true });
+        summonAudioModeReadyRef.current = true;
+        return true;
+      } catch {
+        return false;
+      }
+    }
   }, []);
 
   const playSummonSound = useCallback(async (layer: SummonSfxLayer, rank: EggRank) => {
-    const cached = summonSfxRef.current[layer][rank];
-    if (!cached) return;
-    try {
-      await cached.setPositionAsync(0);
-      await cached.playAsync();
-    } catch {
-      // Ignore audio failures to keep summon flow uninterrupted.
+    await ensureSummonAudioMode();
+    let cached = summonSfxRef.current[layer][rank];
+    // Fallback: if preload failed, build a player on demand.
+    if (!cached) {
+      try {
+        cached = createAudioPlayer(SUMMON_SOUND_BY_LAYER[layer][rank]);
+        cached.volume = layer === 'charge' ? 0.95 : 1;
+        cached.loop = false;
+        summonSfxRef.current[layer][rank] = cached;
+      } catch {
+        return;
+      }
     }
-  }, []);
+    try {
+      await cached.seekTo(0);
+      cached.play();
+    } catch {
+      // One-time retry with a fresh player to recover from stale native handles.
+      try {
+        const fresh = createAudioPlayer(SUMMON_SOUND_BY_LAYER[layer][rank]);
+        fresh.volume = layer === 'charge' ? 0.95 : 1;
+        fresh.loop = false;
+        summonSfxRef.current[layer][rank] = fresh;
+        fresh.play();
+      } catch {
+        // Ignore audio failures to keep summon flow uninterrupted.
+      }
+    }
+  }, [ensureSummonAudioMode]);
+
+  const playEvolutionSfx = useCallback(async (monster: MonsterRow | null) => {
+    if (!monster) return;
+    await ensureSummonAudioMode();
+    const key = (monster.monster_key ?? '').toLowerCase();
+    const type = (monster.type ?? '').toUpperCase();
+    const rank = normalizeEggRank(monster.egg_rank ?? null);
+    const isSrFamily = rank === 'sr' || key.startsWith('sr_');
+    const isSrDark = key.startsWith('sr_dark_') || (isSrFamily && type === 'DARK');
+    const isSrWater = key.startsWith('sr_water_') || (isSrFamily && type === 'WATER');
+    const isUrFire01 = key === PRIMAL_REX_MONSTER_KEY || (rank === 'ur' && type === 'FIRE');
+    const source = isUrFire01
+      ? SUMMON_SOUND_BY_LAYER.charge.ur
+      : isSrDark
+        ? SUMMON_SOUND_BY_LAYER.crack.sr
+        : isSrWater
+          ? SUMMON_SOUND_BY_LAYER.charge.sr
+          : SUMMON_SOUND_BY_LAYER.charge.r;
+    try {
+      if (evolutionSfxPlayerRef.current) {
+        try {
+          evolutionSfxPlayerRef.current.pause();
+          evolutionSfxPlayerRef.current.remove();
+        } catch {
+          // noop
+        }
+      }
+      const player = createAudioPlayer(source);
+      player.volume = 0.92;
+      player.loop = false;
+      evolutionSfxPlayerRef.current = player;
+      player.play();
+    } catch {
+      // ignore
+    }
+  }, [ensureSummonAudioMode]);
 
   const playSummonSfxForRank = useCallback((rank: EggRank | null) => {
     if (!rank) return;
     clearSummonSfxTimers();
-    void playSummonSound('charge', rank);
+    const token = summonSfxTokenRef.current;
+    const sfxStartDelay = getSummonSfxStartDelayMs(rank);
     const crackDelay = Math.max(180, getVideoRevealDelayMs(rank) - getCrackLeadMs(rank));
-    const crackTimer = setTimeout(() => {
-      void playSummonSound('crack', rank);
-    }, crackDelay);
-    summonSfxTimersRef.current.push(crackTimer);
+    const chargeTimer = setTimeout(() => {
+      if (summonSfxTokenRef.current !== token) return;
+      void playSummonSound('charge', rank);
+      const crackTimer = setTimeout(() => {
+        if (summonSfxTokenRef.current !== token) return;
+        void playSummonSound('crack', rank);
+      }, crackDelay);
+      summonSfxTimersRef.current.push(crackTimer);
+    }, sfxStartDelay);
+    summonSfxTimersRef.current.push(chargeTimer);
   }, [clearSummonSfxTimers, playSummonSound]);
 
   useEffect(() => {
     let cancelled = false;
     const loadSummonSfx = async () => {
       try {
-        await Audio.setAudioModeAsync({
-          playsInSilentModeIOS: true,
-          staysActiveInBackground: false,
-          interruptionModeIOS: 1,
-          shouldDuckAndroid: true,
-          interruptionModeAndroid: 1,
-          playThroughEarpieceAndroid: false,
-        });
+        await ensureSummonAudioMode();
         for (const rank of Object.keys(SUMMON_SOUND_BY_LAYER.charge) as EggRank[]) {
           if (cancelled) return;
-          const charge = await Audio.Sound.createAsync(SUMMON_SOUND_BY_LAYER.charge[rank], { shouldPlay: false, volume: 0.95 });
-          const crack = await Audio.Sound.createAsync(SUMMON_SOUND_BY_LAYER.crack[rank], { shouldPlay: false, volume: 1 });
-          summonSfxRef.current.charge[rank] = charge.sound;
-          summonSfxRef.current.crack[rank] = crack.sound;
+          const charge = createAudioPlayer(SUMMON_SOUND_BY_LAYER.charge[rank]);
+          charge.volume = 0.95;
+          charge.loop = false;
+          const crack = createAudioPlayer(SUMMON_SOUND_BY_LAYER.crack[rank]);
+          crack.volume = 1;
+          crack.loop = false;
+          summonSfxRef.current.charge[rank] = charge;
+          summonSfxRef.current.crack[rank] = crack;
         }
       } catch {
         // Ignore preload failures; visuals still work.
@@ -466,35 +637,77 @@ export default function GachaScreen() {
     loadSummonSfx();
     return () => {
       cancelled = true;
+      summonAudioModeReadyRef.current = false;
       clearSummonSfxTimers();
+      void stopSummonSfxPlayback();
+      void stopEvolutionSfxPlayback();
       const allSounds = [
         ...Object.values(summonSfxRef.current.charge),
         ...Object.values(summonSfxRef.current.crack),
-      ].filter(Boolean) as Audio.Sound[];
+      ].filter(Boolean) as ReturnType<typeof createAudioPlayer>[];
       allSounds.forEach((sound) => {
-        sound.unloadAsync().catch(() => undefined);
+        try {
+          sound.pause();
+          sound.remove();
+        } catch {
+          // noop
+        }
       });
+      if (evolutionSfxPlayerRef.current) {
+        try {
+          evolutionSfxPlayerRef.current.pause();
+          evolutionSfxPlayerRef.current.remove();
+        } catch {
+          // noop
+        }
+      }
     };
-  }, [clearSummonSfxTimers]);
+  }, [clearSummonSfxTimers, stopSummonSfxPlayback, stopEvolutionSfxPlayback, ensureSummonAudioMode]);
+
+  useEffect(() => {
+    // Screen recording can temporarily move app to inactive state.
+    // Re-assert audio mode and SFX timing when app returns active mid-summon.
+    const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState !== 'active') return;
+      if (phaseRef.current !== 'ANIMATING' || animationState !== 'charging') return;
+      const rank = pendingEggRank ?? (pendingRarity ? getRankFromRarity(pendingRarity) : null);
+      if (!rank) return;
+      void ensureSummonAudioMode();
+      playSummonSfxForRank(rank);
+    });
+    return () => sub.remove();
+  }, [animationState, pendingEggRank, pendingRarity, playSummonSfxForRank, ensureSummonAudioMode]);
+
+  useEffect(() => {
+    if (evoPhase === 'concentration') {
+      void playEvolutionSfx(selectedMonster);
+      return;
+    }
+    if (evoPhase === 'idle' || evoPhase === 'fanfare') {
+      void stopEvolutionSfxPlayback();
+    }
+  }, [evoPhase, selectedMonster, playEvolutionSfx, stopEvolutionSfxPlayback]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState !== 'active') return;
+      if (evoPhase === 'idle' || evoPhase === 'fanfare') return;
+      void playEvolutionSfx(selectedMonster);
+    });
+    return () => sub.remove();
+  }, [evoPhase, selectedMonster, playEvolutionSfx]);
 
   // IDLE状態での呼吸アニメーション（egg_mystery.png）
   useEffect(() => {
     if (phase === 'IDLE' && animationState === 'idle') {
-      eggPulseScale.value = withSequence(
+      eggPulseScale.value = withRepeat(
+        withSequence(
         withTiming(1.05, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
         withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) })
+        ),
+        -1,
+        false
       );
-      const loop = () => {
-        eggPulseScale.value = withSequence(
-          withTiming(1.05, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
-          withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) }, (finished) => {
-            if (finished && phase === 'IDLE' && animationState === 'idle') {
-              runOnJS(loop)();
-            }
-          })
-        );
-      };
-      loop();
     } else {
       eggPulseScale.value = 1;
     }
@@ -502,51 +715,65 @@ export default function GachaScreen() {
 
   useEffect(() => {
     if (evoPhase === 'fanfare') {
-      // 進化クライマックス: 一方向に加速回転 → 最後にパチっと止まる
+      // Keep reveal stable and readable across all evolutions.
       fanfareScale.value = 0;
       fanfareFlip.value = 0;
       fanfareFloat.value = 0;
 
-      // 少し膨らんでから気持ちよく収束
       fanfareScale.value = withSequence(
-        withSpring(1.05, { damping: 10, stiffness: 140 }),
+        withSpring(1.02, { damping: 12, stiffness: 140 }),
         withTiming(1, {
           duration: 220 * DEMO_MS,
           easing: Easing.inOut(Easing.cubic),
         })
       );
 
-      // 0 → 720deg まで一方向に加速回転 → 最後に 0deg へスナップ
+      // Add subtle non-inverting rotation for richer feel.
       fanfareFlip.value = withSequence(
-        withTiming(720, {
-          duration: 1400 * DEMO_MS,
-          easing: Easing.in(Easing.quad),
-        }),
-        withTiming(0, {
-          duration: 90 * DEMO_MS,
-          easing: Easing.out(Easing.cubic),
-        })
+        withTiming(-4, { duration: 180 * DEMO_MS, easing: Easing.out(Easing.cubic) }),
+        withTiming(4, { duration: 260 * DEMO_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-2, { duration: 220 * DEMO_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 220 * DEMO_MS, easing: Easing.out(Easing.cubic) })
       );
 
-      // わずかな上下浮遊で「生きている」感じを足す（左右ブレなし）
       fanfareFloat.value = withSequence(
-        withTiming(-4, {
-          duration: 600 * DEMO_MS,
+        withTiming(-2, {
+          duration: 420 * DEMO_MS,
           easing: Easing.inOut(Easing.sin),
         }),
-        withTiming(4, {
-          duration: 600 * DEMO_MS,
+        withTiming(2, {
+          duration: 420 * DEMO_MS,
           easing: Easing.inOut(Easing.sin),
         }),
         withTiming(0, {
-          duration: 420 * DEMO_MS,
+          duration: 320 * DEMO_MS,
           easing: Easing.inOut(Easing.sin),
         })
+      );
+      // Add layered aura burst for a more exciting evolution finale.
+      fanfareAuraOpacity.value = withSequence(
+        withTiming(0.9, { duration: 260 * DEMO_MS, easing: Easing.out(Easing.cubic) }),
+        withTiming(0.45, { duration: 380 * DEMO_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.72, { duration: 340 * DEMO_MS, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.5, { duration: 320 * DEMO_MS, easing: Easing.inOut(Easing.sin) })
+      );
+      fanfareAuraScale.value = withSequence(
+        withTiming(0.88, { duration: 120 * DEMO_MS, easing: Easing.out(Easing.cubic) }),
+        withTiming(1.08, { duration: 360 * DEMO_MS, easing: Easing.out(Easing.cubic) }),
+        withTiming(1.0, { duration: 300 * DEMO_MS, easing: Easing.inOut(Easing.sin) })
+      );
+      fanfareHaloSpin.value = withRepeat(
+        withTiming(360, { duration: 2200 * DEMO_MS, easing: Easing.linear }),
+        -1,
+        false
       );
     } else {
       fanfareScale.value = 0;
       fanfareFlip.value = 0;
       fanfareFloat.value = 0;
+      fanfareAuraScale.value = 0.9;
+      fanfareAuraOpacity.value = 0;
+      fanfareHaloSpin.value = 0;
     }
   }, [evoPhase, DEMO_MS]);
 
@@ -608,8 +835,11 @@ export default function GachaScreen() {
 
   const startShowResult = useCallback(() => {
     clearSummonSfxTimers();
+    void stopSummonSfxPlayback();
     setPhase('RESULT');
     setResultMonster(pendingResultRef.current ?? null);
+    // Previous hatch states can hide result actions/video on the next summon.
+    resetResultHatchFlow();
     setAnimationState('idle');
     flashOpacity.value = withTiming(0, { duration: 300 });
     containerShakeX.value = withTiming(0, { duration: 300 });
@@ -621,14 +851,16 @@ export default function GachaScreen() {
     lightningFlashOpacity.value = withTiming(0, { duration: 300 });
     eggScale.value = withTiming(1, { duration: 300 });
     loadOwnedMonsters();
-  }, [clearSummonSfxTimers, loadOwnedMonsters, flashOpacity, containerShakeX, containerShakeY, magicCircleOpacity, magicCircleScale, magicCirclePulse, purpleGlowOpacity, lightningFlashOpacity, eggScale]);
+  }, [clearSummonSfxTimers, stopSummonSfxPlayback, loadOwnedMonsters, flashOpacity, containerShakeX, containerShakeY, magicCircleOpacity, magicCircleScale, magicCirclePulse, purpleGlowOpacity, lightningFlashOpacity, eggScale, resetResultHatchFlow]);
 
   // SR演出: 魔法陣の無限回転（0→360deg のループ）
   const loopMagicCircleRotation = useCallback(() => {
     magicCircleRotation.value = 0;
-    magicCircleRotation.value = withTiming(360, { duration: 3000, easing: Easing.linear }, (finished) => {
-      if (finished) runOnJS(loopMagicCircleRotation)();
-    });
+    magicCircleRotation.value = withRepeat(
+      withTiming(360, { duration: 3000, easing: Easing.linear }),
+      -1,
+      false
+    );
   }, []);
 
   // SR演出: "Mystic Awakening" - 魔法陣画像、紫のオーラ、優雅な開放
@@ -840,7 +1072,15 @@ export default function GachaScreen() {
       toast.show(t('summon.insufficientSkr', { amount: String(EGG_PRICE_SKR), balance: String(skrBalance) }), { title: t('profile.insufficientBalance') });
       return;
     }
+    if (resultHatchPhase === 'analyzing' || resultHatchPhase === 'hatching') {
+      toast.show(t('summon.hatchInProgress'), { title: t('summon.hatchTitle') });
+      return;
+    }
+    clearSummonSfxTimers();
+    void stopSummonSfxPlayback();
+    resetResultHatchFlow();
     setSummonLoading(true);
+    setSummonVideoSession((prev) => prev + 1);
     shakeX.value = 0;
     flashOpacity.value = 0;
     pendingResultRef.current = null;
@@ -889,7 +1129,7 @@ export default function GachaScreen() {
         clearTimeout(heavyTimeout);
       }, ANIM_SHAKE_MS + 100);
     }
-  }, [walletAddress, canSummon, skrBalance, performSummon, runAnimation, triggerHaptics, triggerHapticHeavy, toast, t]);
+  }, [walletAddress, canSummon, skrBalance, clearSummonSfxTimers, stopSummonSfxPlayback, performSummon, runAnimation, triggerHaptics, triggerHapticHeavy, toast, t, resultHatchPhase, resetResultHatchFlow]);
 
   const handleResetHistory = useCallback(() => {
     if (!walletAddress?.trim()) {
@@ -912,6 +1152,7 @@ export default function GachaScreen() {
                 await loadOwnedMonsters();
                 setPhase('IDLE');
                 setResultMonster(null);
+                resetResultHatchFlow();
                 setSelectedMonster(null);
                 setDetailModalVisible(false);
                 if (IS_DEMO_MODE) setSkrBalance(DEMO_INITIAL_SKR);
@@ -930,7 +1171,7 @@ export default function GachaScreen() {
         },
       ]
     );
-  }, [walletAddress, loadOwnedMonsters, setSkrBalance, toast, t]);
+  }, [walletAddress, loadOwnedMonsters, setSkrBalance, toast, t, resetResultHatchFlow]);
 
   const handleSetAsPartner = useCallback(() => {
     if (selectedMonster) {
@@ -952,7 +1193,10 @@ export default function GachaScreen() {
   const runImprintHatchAnimation = useCallback(
     async (monster: MonsterRow, element: HatchElement) => {
       // Demo reproducibility: no randomness in hatch rarity reveal.
-      const isAncient = IS_DEMO_MODE ? (stableHash(`${monster.id}:${element}:demo`) % 5 === 0) : false;
+      const isAncient =
+        IS_DEMO_MODE && canAncientHatch(monster.egg_rank)
+          ? (stableHash(`${monster.id}:${element}:demo`) % 5 === 0)
+          : false;
 
       setHatchPhase('shaking');
       try {
@@ -1063,7 +1307,15 @@ export default function GachaScreen() {
 
   // ガチャ結果画面: Hatch with Photo（カメラ or アルバム）
   const handleResultHatchWithPhoto = useCallback(async () => {
-    if (!resultMonster || resultMonster.type !== 'EGG' || !walletAddress?.trim()) return;
+    if (quickHatchLongPressTriggeredRef.current) {
+      quickHatchLongPressTriggeredRef.current = false;
+      return;
+    }
+    if (!isResultEgg(resultMonster)) return;
+    if (!walletAddress?.trim()) {
+      toast.show(t('summon.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
     Alert.alert(
       t('summon.hatchWithPhotoTitle'),
       t('summon.hatchWithPhotoMessage'),
@@ -1112,6 +1364,45 @@ export default function GachaScreen() {
       ]
     );
   }, [resultMonster, walletAddress, toast, t]);
+
+  const startQuickResultHatch = useCallback((element: HatchElement) => {
+    if (!isResultEgg(resultMonster)) return;
+    if (!walletAddress?.trim()) {
+      toast.show(t('summon.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
+    quickHatchLongPressTriggeredRef.current = false;
+    setResultHatchPhotoUri(null);
+    setResultHatchElement(element);
+    setResultHatchPhase('hatching');
+  }, [resultMonster, walletAddress, toast, t]);
+
+  const handleQuickResultHatchLongPress = useCallback(() => {
+    if (!IS_DEMO_MODE && !__DEV__) return;
+    if (!isResultEgg(resultMonster)) return;
+    if (!walletAddress?.trim()) {
+      toast.show(t('summon.connectWalletFirst'), { title: t('common.error') });
+      return;
+    }
+    quickHatchLongPressTriggeredRef.current = true;
+    Alert.alert(
+      t('summon.chooseElementTitle'),
+      t('summon.chooseElementMessage'),
+      [
+        { text: t('summon.elementFire'), onPress: () => startQuickResultHatch('FIRE') },
+        { text: t('summon.elementWater'), onPress: () => startQuickResultHatch('WATER') },
+        { text: t('summon.elementThunder'), onPress: () => startQuickResultHatch('THUNDER') },
+        { text: t('summon.elementDark'), onPress: () => startQuickResultHatch('DARK') },
+        {
+          text: t('common.cancel'),
+          style: 'cancel',
+          onPress: () => {
+            quickHatchLongPressTriggeredRef.current = false;
+          },
+        },
+      ]
+    );
+  }, [resultMonster, walletAddress, startQuickResultHatch, toast, t]);
 
   // 解析完了後 → 孵化演出 → imprintHatchToBaby → 結果を Baby に更新
   useEffect(() => {
@@ -1162,7 +1453,10 @@ export default function GachaScreen() {
 
   const onResultHatchFlashDone = useCallback(async () => {
     if (!resultMonster || resultHatchElement === null || !walletAddress?.trim()) return;
-    const isAncient = IS_DEMO_MODE ? (stableHash(`${resultMonster.id}:${resultHatchElement}:demo`) % 5 === 0) : false;
+    const isAncient =
+      IS_DEMO_MODE && canAncientHatch(resultMonster.egg_rank)
+        ? (stableHash(`${resultMonster.id}:${resultHatchElement}:demo`) % 5 === 0)
+        : false;
     const ok = await imprintHatchToBaby(resultMonster.id, resultHatchElement, { isAncient });
     if (ok) {
       const list = await getMyMonsters(walletAddress);
@@ -1272,125 +1566,6 @@ export default function GachaScreen() {
     await evolveMonster(selectedMonster);
   }, [selectedMonster, evolveMonster]);
 
-  const runAutoDemoSequence = useCallback(async (mode: DemoMode = 'short') => {
-    if (!IS_DEMO_MODE || demoSequenceRunning) return;
-    if (!walletAddress?.trim()) {
-      toast.show(t('summon.connectWalletFirst'), { title: t('common.error') });
-      return;
-    }
-    setDemoSequenceRunning(true);
-    setDemoSequenceMode(mode);
-    setDemoSequenceStep(0);
-    try {
-      let stepCounter = 0;
-      const updateDemoStep = (label: string) => {
-        stepCounter += 1;
-        setDemoSequenceStep(stepCounter);
-        setDemoSequenceLabel(label);
-      };
-      updateDemoStep(t('summon.demoStepPrepare'));
-      // Always reset first in demo mode for reproducible recording.
-      try {
-        await debugResetAccount(walletAddress);
-        setSkrBalance(DEMO_INITIAL_SKR);
-      } catch {
-        // Continue even if reset fails; sequence still attempts to run.
-      }
-      setDetailModalVisible(false);
-      setFullViewVisible(false);
-      setHatchFlow('idle');
-      setResultHatchPhase('idle');
-      setResultHatchPhotoUri(null);
-      setResultHatchElement(null);
-      setEvoPhase('idle');
-      setPhase('IDLE');
-      setResultMonster(null);
-      await wait(180);
-
-      updateDemoStep(t('summon.demoStepSummon'));
-      await startSummon(false);
-      const gotResult = await waitUntil(
-        () => phaseRef.current === 'RESULT' && resultMonsterRef.current != null,
-        10000,
-        120
-      );
-      if (!gotResult) {
-        throw new Error(t('summon.demoSequenceTimeoutSummon'));
-      }
-
-      let currentResult = resultMonsterRef.current;
-      if (currentResult?.status === 'EGG') {
-        updateDemoStep(t('summon.demoStepHatch'));
-        const idx = demoElementCycleRef.current % DEMO_ELEMENT_CYCLE.length;
-        const element = DEMO_ELEMENT_CYCLE[idx];
-        demoElementCycleRef.current += 1;
-        setResultHatchPhotoUri(EGG_IMAGE_URL);
-        setResultHatchElement(element);
-        setResultHatchPhase('hatching');
-        const hatched = await waitUntil(() => resultHatchPhaseRef.current === 'done', 9000, 120);
-        if (!hatched) {
-          throw new Error(t('summon.demoSequenceTimeoutHatch'));
-        }
-        currentResult = resultMonsterRef.current;
-      }
-
-      if (currentResult && (currentResult.status === 'BABY' || currentResult.status === 'HATCHED')) {
-        updateDemoStep(t('summon.demoStepEvolve'));
-        const list = await getMyMonsters(walletAddress);
-        const target = list.find((m) => m.id === currentResult?.id) ?? list[0];
-        if (target) {
-          setSelectedMonster(target);
-          setDetailModalVisible(true);
-          await wait(220);
-          await evolveMonster(target);
-          await wait(400);
-        }
-      }
-
-      if (mode === 'full') {
-        updateDemoStep(t('summon.demoStepEncoreSummon'));
-        setResultHatchPhase('idle');
-        setResultHatchPhotoUri(null);
-        setResultHatchElement(null);
-        await wait(320);
-        await startSummon(true);
-        const gotEncoreResult = await waitUntil(
-          () => phaseRef.current === 'RESULT' && resultMonsterRef.current != null,
-          10000,
-          120
-        );
-        if (!gotEncoreResult) {
-          throw new Error(t('summon.demoSequenceTimeoutSummon'));
-        }
-        const encoreResult = resultMonsterRef.current;
-        if (encoreResult?.status === 'EGG') {
-          updateDemoStep(t('summon.demoStepEncoreHatch'));
-          const idx = demoElementCycleRef.current % DEMO_ELEMENT_CYCLE.length;
-          const element = DEMO_ELEMENT_CYCLE[idx];
-          demoElementCycleRef.current += 1;
-          setResultHatchPhotoUri(EGG_IMAGE_URL);
-          setResultHatchElement(element);
-          setResultHatchPhase('hatching');
-          const encoreHatched = await waitUntil(() => resultHatchPhaseRef.current === 'done', 9000, 120);
-          if (!encoreHatched) {
-            throw new Error(t('summon.demoSequenceTimeoutHatch'));
-          }
-        }
-        await wait(1200);
-      }
-
-      updateDemoStep(t('summon.demoStepDone'));
-      toast.show(mode === 'full' ? t('summon.demoSequenceDoneFull') : t('summon.demoSequenceDoneShort'), { title: t('common.success') });
-      await wait(900);
-    } catch (e) {
-      toast.show(e instanceof Error ? e.message : t('summon.demoSequenceFailed'), { title: t('common.error') });
-    } finally {
-      setDemoSequenceRunning(false);
-      setDemoSequenceLabel('');
-      setDemoSequenceStep(0);
-    }
-  }, [demoSequenceRunning, walletAddress, toast, t, startSummon, evolveMonster, waitUntil, setSkrBalance]);
-
   const handleRevertToBaby = useCallback(async () => {
     if (!selectedMonster || selectedMonster.status !== 'ADULT') return;
     try {
@@ -1470,28 +1645,42 @@ export default function GachaScreen() {
   }));
 
   const fanfareAnimatedStyle = useAnimatedStyle(() => {
-    // flip 値をそのまま角度(deg)として扱い、一方向の 3D 回転にする
-    const rotationDeg = fanfareFlip.value;
     const float = fanfareFloat.value;
+    const rotateZ = fanfareFlip.value;
     return {
       transform: [
-        { perspective: 900 },
-        { rotateY: `${rotationDeg}deg` },
+        { rotateZ: `${rotateZ}deg` },
         { translateY: float },
-        { scale: 0.9 + fanfareScale.value * 0.2 },
+        { scale: 0.97 + fanfareScale.value * 0.06 },
       ],
     };
   });
+  const fanfareAuraStyle = useAnimatedStyle(() => ({
+    opacity: fanfareAuraOpacity.value,
+    transform: [{ scale: fanfareAuraScale.value }],
+  }));
+  const fanfareHaloSpinStyle = useAnimatedStyle(() => ({
+    transform: [{ rotateZ: `${fanfareHaloSpin.value}deg` }],
+  }));
 
   const showLegendaryUI = GAME_SETTINGS.force_legendary_animation;
   const summonVideoConfig = getSummonVideoConfig(pendingEggRank, pendingRarity);
   const hasSummonVideo = summonVideoConfig !== null;
   const evolutionVideoSource = getEvolutionVideoSourceForMonster(selectedMonster);
-  const showUrResultHatchVideo = resultHatchPhase === 'hatching' && isUrEggRank(resultMonster?.egg_rank);
-  const showUrModalHatchVideo =
+  const evolutionFrameMode = getEvolutionFrameModeForMonster(selectedMonster);
+  const resultHatchTransitionVideo = getHatchTransitionVideoSource(normalizeEggRank(resultMonster?.egg_rank));
+  const modalHatchTransitionVideo = getHatchTransitionVideoSource(normalizeEggRank(selectedMonster?.egg_rank));
+  const showResultHatchVideo = resultHatchPhase === 'hatching' && !!resultHatchTransitionVideo;
+  const showModalHatchVideo =
     (hatchPhase === 'shaking' || hatchPhase === 'flash' || hatchPhase === 'baby') &&
     selectedMonster?.status === 'EGG' &&
-    isUrEggRank(selectedMonster?.egg_rank);
+    !!modalHatchTransitionVideo;
+  const isResultHatchBusy = resultHatchPhase === 'analyzing' || resultHatchPhase === 'hatching';
+  const handleHatchTransitionVideoFinish = useCallback(() => {
+    if (resultHatchPhase === 'hatching') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [resultHatchPhase]);
 
   const renderOwnedItem = ({ item }: { item: MonsterRow }) => {
     const isActive = item.id === activeMonsterId;
@@ -1528,45 +1717,15 @@ export default function GachaScreen() {
           {IS_DEMO_MODE && (
             <View style={styles.headerActionRow}>
               <Pressable
-                style={[styles.headerDemoBtn, demoSequenceRunning && styles.resetHistoryBtnDisabled]}
-                onPress={() => runAutoDemoSequence('short')}
-                disabled={demoSequenceRunning}
-              >
-                <Text style={styles.headerDemoBtnText}>
-                  {showDemoButtonLabels
-                    ? (demoSequenceRunning ? t('summon.demoAutoRunning') : t('summon.demoAutoStart'))
-                    : (demoSequenceRunning ? '||' : '>')}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.headerDemoBtn, styles.headerDemoBtnSecondary, demoSequenceRunning && styles.resetHistoryBtnDisabled]}
-                onPress={() => runAutoDemoSequence('full')}
-                disabled={demoSequenceRunning}
-              >
-                <Text style={[styles.headerDemoBtnText, styles.headerDemoBtnSecondaryText]}>
-                  {showDemoButtonLabels
-                    ? (demoSequenceRunning ? t('summon.demoAutoRunning') : t('summon.demoAutoStartFull'))
-                    : (demoSequenceRunning ? '||' : '>>')}
-                </Text>
-              </Pressable>
-              <Pressable
                 style={[styles.headerResetBtn, resetLoading && styles.resetHistoryBtnDisabled]}
                 onPress={handleResetHistory}
-                disabled={resetLoading || demoSequenceRunning}
+                disabled={resetLoading}
               >
                 <Text style={styles.headerResetBtnText}>{resetLoading ? '...' : t('summon.resetTitle')}</Text>
               </Pressable>
             </View>
           )}
         </View>
-        {IS_DEMO_MODE && demoSequenceRunning && !!demoSequenceLabel && (
-          <View style={styles.demoStepBanner}>
-            <Text style={styles.demoStepBannerText}>{demoSequenceLabel}</Text>
-            <Text style={styles.demoStepBannerMetaText}>
-              {(demoSequenceMode === 'full' ? '2-MIN DEMO' : '1-MIN DEMO') + ` · STEP ${demoSequenceStep} · ${demoElapsedSec}s`}
-            </Text>
-          </View>
-        )}
         {/* ---------- 上部エリア: Summon Gate（固定高さ・オーバーラップなし） ---------- */}
         <View style={[styles.topSection, { height: TOP_SECTION_HEIGHT }]}>
         {(phase !== 'ANIMATING' && (phase !== 'RESULT' || !resultMonster)) && (
@@ -1597,13 +1756,11 @@ export default function GachaScreen() {
           <Animated.View style={[styles.animWrap, containerAnimatedStyle]} pointerEvents="none">
             {summonVideoConfig && (
               <View style={styles.summonVideoWrap}>
-                <Video
+                <LoopingVideoLayer
+                  key={`summon-${summonVideoSession}-${pendingEggRank ?? pendingRarity ?? 'fallback'}`}
                   source={summonVideoConfig.source}
                   style={[styles.summonVideo, { opacity: summonVideoConfig.opacity }]}
-                  shouldPlay
-                  isLooping
-                  isMuted
-                  resizeMode={ResizeMode.COVER}
+                  loop
                 />
               </View>
             )}
@@ -1663,19 +1820,18 @@ export default function GachaScreen() {
             )}
 
             {/* 孵化演出中のフラッシュ */}
-            {showUrResultHatchVideo && (
+            {showResultHatchVideo && resultHatchTransitionVideo && (
               <View style={styles.resultHatchVideoOverlay} pointerEvents="none">
-                <Video
-                  source={UR_HATCH_TRANSITION_VIDEO}
+                <LoopingVideoLayer
+                  key={`result-hatch-${resultMonster.id}-${resultHatchPhase}-${resultHatchTransitionVideo}`}
+                  source={resultHatchTransitionVideo}
                   style={styles.resultHatchVideo}
-                  shouldPlay
-                  isLooping
-                  isMuted
-                  resizeMode={ResizeMode.COVER}
+                  loop={false}
+                  onFinish={handleHatchTransitionVideoFinish}
                 />
               </View>
             )}
-            {resultHatchPhase === 'hatching' && !showUrResultHatchVideo && (
+            {resultHatchPhase === 'hatching' && !showResultHatchVideo && (
               <Animated.View style={[StyleSheet.absoluteFill, styles.resultHatchFlash, resultHatchFlashStyle]} pointerEvents="none" />
             )}
 
@@ -1731,15 +1887,31 @@ export default function GachaScreen() {
                 <Text style={styles.statRow}>EXP: {resultMonster.currentExp} / {resultMonster.nextLevelExp}</Text>
               </GlassCard>
               <View style={styles.resultActions}>
-                {resultMonster.type === 'EGG' && resultHatchPhase === 'idle' && (
-                  <NeonButton style={styles.hatchWithPhotoBtn} onPress={handleResultHatchWithPhoto}>
+                {isResultEgg(resultMonster) && resultHatchPhase === 'idle' && (
+                  <NeonButton
+                    style={styles.hatchWithPhotoBtn}
+                    onPress={handleResultHatchWithPhoto}
+                    onLongPress={IS_DEMO_MODE || __DEV__ ? handleQuickResultHatchLongPress : undefined}
+                  >
                     <Text style={styles.againBtnText}>{t('summon.hatchWithPhotoCta')}</Text>
                   </NeonButton>
                 )}
-                <NeonButton style={[styles.againBtn, summonLoading && styles.summonBtnDisabled]} onPress={() => startSummon(true)} disabled={summonLoading}>
+                <NeonButton
+                  style={[styles.againBtn, (summonLoading || isResultHatchBusy) && styles.summonBtnDisabled]}
+                  onPress={() => startSummon(true)}
+                  disabled={summonLoading || isResultHatchBusy}
+                >
                   <Text style={styles.againBtnText}>{summonLoading ? '...' : t('summon.summonAgain', { cost: String(EGG_PRICE_SKR) })}</Text>
                 </NeonButton>
-                <Pressable style={styles.backToGateBtn} onPress={() => { setPhase('IDLE'); setResultMonster(null); setResultHatchPhase('idle'); setResultHatchPhotoUri(null); }} disabled={summonLoading}>
+                <Pressable
+                  style={styles.backToGateBtn}
+                  onPress={() => {
+                    setPhase('IDLE');
+                    setResultMonster(null);
+                    resetResultHatchFlow();
+                  }}
+                  disabled={summonLoading}
+                >
                   <Text style={styles.backToGateBtnText}>{t('summon.backToSummon')}</Text>
                 </Pressable>
                 <Pressable style={[styles.resetOnResultBtn, resetLoading && styles.resetHistoryBtnDisabled]} onPress={handleResetHistory} disabled={resetLoading}>
@@ -1800,6 +1972,8 @@ export default function GachaScreen() {
                 >
                   <View style={[styles.fanfareOverlay, evolvedToAdult && styles.fanfareOverlayMax]} />
                   <Animated.View style={[styles.fanfareContentWrap, fanfareAnimatedStyle]}>
+                    <Animated.View style={[styles.fanfareAuraRing, fanfareAuraStyle]} />
+                    <Animated.View style={[styles.fanfareAuraRingOuter, fanfareAuraStyle, fanfareHaloSpinStyle]} />
                     <Image
                       key={`fanfare-${selectedMonster.id}-${selectedMonster.status}-${selectedMonster.image_url ?? ''}`}
                       source={getMonsterImageSource(selectedMonster)}
@@ -1823,6 +1997,7 @@ export default function GachaScreen() {
                     phase={evoPhase as 'concentration' | 'transformation' | 'explosion'}
                     videoSource={evolutionVideoSource}
                     clarity={evolutionVideoSource ? 'high' : 'normal'}
+                    frameMode={evolutionFrameMode}
                   />
                 </View>
               )}
@@ -1835,15 +2010,12 @@ export default function GachaScreen() {
                 {hatchPhase === 'flash' && (
                   <Animated.View style={[StyleSheet.absoluteFill, styles.hatchFlash, modalFlashAnimatedStyle]} pointerEvents="none" />
                 )}
-                {showUrModalHatchVideo && (
+                {showModalHatchVideo && modalHatchTransitionVideo && (
                   <View style={styles.modalHatchVideoOverlay} pointerEvents="none">
-                    <Video
-                      source={UR_HATCH_TRANSITION_VIDEO}
+                    <LoopingVideoLayer
+                      source={modalHatchTransitionVideo}
                       style={styles.modalHatchVideo}
-                      shouldPlay
-                      isLooping
-                      isMuted
-                      resizeMode={ResizeMode.COVER}
+                      loop={false}
                     />
                   </View>
                 )}
@@ -2241,7 +2413,7 @@ const styles = StyleSheet.create({
   },
   resultHatchVideoOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#000',
+    backgroundColor: 'transparent',
     zIndex: 4,
   },
   resultHatchVideo: {
@@ -2475,6 +2647,28 @@ const styles = StyleSheet.create({
   fanfareOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   fanfareOverlayMax: { backgroundColor: 'transparent' },
   fanfareContentWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
+  fanfareAuraRing: {
+    position: 'absolute',
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    borderWidth: 2,
+    borderColor: 'rgba(255,215,0,0.42)',
+    backgroundColor: 'rgba(255,120,0,0.08)',
+    shadowColor: LEGENDARY_GOLD,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 24,
+  },
+  fanfareAuraRingOuter: {
+    position: 'absolute',
+    width: 380,
+    height: 380,
+    borderRadius: 190,
+    borderWidth: 1.5,
+    borderColor: 'rgba(0,243,255,0.45)',
+    backgroundColor: 'transparent',
+  },
   fanfareMonsterImage: {
     width: '85%',
     maxWidth: 320,

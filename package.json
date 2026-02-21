@@ -27,6 +27,7 @@
     "base64-arraybuffer": "^1.0.2",
     "buffer": "^6.0.3",
     "expo": "~54.0.33",
+    "expo-audio": "^1.1.1",
     "expo-av": "~16.0.8",
     "expo-camera": "~17.0.10",
     "expo-constants": "~18.0.13",
@@ -46,6 +47,7 @@
     "expo-status-bar": "~3.0.9",
     "expo-symbols": "~1.0.8",
     "expo-system-ui": "~6.0.9",
+    "expo-video": "~3.0.16",
     "expo-web-browser": "~15.0.10",
     "jpeg-js": "^0.4.4",
     "react": "19.1.0",
@@ -62,6 +64,7 @@
     "url": "^0.11.4"
   },
   "devDependencies": {
+    "@react-native-community/cli": "^20.1.1",
     "@testing-library/react-native": "^12.9.0",
     "@types/jest": "^29.5.14",
     "@types/react": "~19.1.0",

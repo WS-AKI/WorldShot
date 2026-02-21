@@ -612,6 +612,17 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.helpFeedbackCard}
+            onPress={() => router.push('/help-feedback')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.helpFeedbackTitle}>{t('profile.helpFeedback')}</Text>
+            <Text style={styles.helpFeedbackSub}>{t('profile.helpFeedbackSub')}</Text>
+          </TouchableOpacity>
+        </View>
+
         {searchingBattles.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('profile.matchingWait')}</Text>
@@ -1154,6 +1165,16 @@ const styles = StyleSheet.create({
   },
   quickActionTitle: { color: COLORS.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.4 },
   quickActionSub: { color: COLORS.primary, fontSize: 12, marginTop: 6, fontWeight: '700' },
+  helpFeedbackCard: {
+    borderWidth: 1,
+    borderColor: 'rgba(0,243,255,0.35)',
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,243,255,0.06)',
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  helpFeedbackTitle: { color: COLORS.primary, fontSize: 15, fontWeight: '900' },
+  helpFeedbackSub: { color: COLORS.textDim, fontSize: 12, marginTop: 6 },
   searchingHint: { color: COLORS.textDim, fontSize: 11, marginBottom: 10 },
   searchingBattleRow: {
     backgroundColor: COLORS.cardBg,

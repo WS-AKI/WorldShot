@@ -37,9 +37,8 @@ import { useWallet } from '../../contexts/wallet-context';
 import { usePartner } from '../../contexts/partner-context';
 import { useLocale } from '../../contexts/locale-context';
 import { PracticeResultModal } from '../../components/PracticeResultModal';
-import { VictoryOverlay } from '../../components/VictoryOverlay';
 import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 
 import { COLORS, Spacing, Radius } from '../../constants/design';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
@@ -196,6 +195,7 @@ const computeRewardMultiplier = (
 
 export default function App() {
   const router = useRouter();
+  const isScreenFocused = useIsFocused();
   const { t } = useLocale();
   const toast = useToast();
   const {
@@ -267,16 +267,31 @@ export default function App() {
   const [resultModalVisible, setResultModalVisible] = useState(false);
   const [resultWin, setResultWin] = useState(false);
   const [resultPrizeSkr, setResultPrizeSkr] = useState(0);
-  const [victoryOverlayVisible, setVictoryOverlayVisible] = useState(false);
   const [walletConnectedToast, setWalletConnectedToast] = useState(false);
   const [themeLoadError, setThemeLoadError] = useState(false);
   const [showCameraOverlay, setShowCameraOverlay] = useState(false);
   const [matchmakingPhase, setMatchmakingPhase] = useState<'payment' | 'matching'>('payment');
+  const resetBattleUiState = useCallback(() => {
+    setIsSearching(false);
+    setMatchmakingPhase('payment');
+    setInMatch(false);
+    setCurrentBattleId(null);
+    setOpponentPhotoUrl(null);
+    setIsRealMatch(false);
+  }, []);
+
   const [opponentPhotoUrl, setOpponentPhotoUrl] = useState<string | null>(null);
   const [isRealMatch, setIsRealMatch] = useState<boolean>(false);
   const finishBattleCalledRef = useRef(false);
   const pollFailCountRef = useRef(0);
   const POLL_FAIL_THRESHOLD = 5;
+
+  useEffect(() => {
+    // 他タブ利用中に Home の結果モーダルが被さるのを防ぐ。
+    if (!isScreenFocused && resultModalVisible) {
+      setResultModalVisible(false);
+    }
+  }, [isScreenFocused, resultModalVisible]);
 
   /** MWA のエラーメッセージをユーザー向け種別にマッピング */
   const mapWalletErrorKind = (msg: string | undefined): WalletErrorKind => {
@@ -317,9 +332,7 @@ export default function App() {
           setOppVotes(b.opp_votes);
           if (b.status === 'completed' && b.result != null) {
             finishBattleCalledRef.current = true;
-            setInMatch(false);
-            setCurrentBattleId(null);
-            setOpponentPhotoUrl(null);
+            resetBattleUiState();
             const didWin = b.result === 'WIN';
             setResultWin(didWin);
 
@@ -332,10 +345,6 @@ export default function App() {
             );
             const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
-
-            if (didWin && !practiceMode) {
-              setVictoryOverlayVisible(true);
-            }
 
             if (didWin) {
               setSkrBalance((p: number) => p + prize);
@@ -374,9 +383,7 @@ export default function App() {
             } catch {
               toast.show(t('home.resultSaveFailed'), { title: t('common.error') });
             }
-            setCurrentBattleId(null);
-            setInMatch(false);
-            setOpponentPhotoUrl(null);
+            resetBattleUiState();
             setResultWin(isWin);
             const baseWin = 900;
             const baseLose = 100;
@@ -387,10 +394,6 @@ export default function App() {
             );
             const prize = Math.round((isWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
-
-            if (isWin && !practiceMode) {
-              setVictoryOverlayVisible(true);
-            }
 
             if (isWin) {
               setSkrBalance((p: number) => p + prize);
@@ -420,9 +423,7 @@ export default function App() {
           pollFailCountRef.current += 1;
           if (pollFailCountRef.current >= POLL_FAIL_THRESHOLD) {
             finishBattleCalledRef.current = true;
-            setInMatch(false);
-            setCurrentBattleId(null);
-            setOpponentPhotoUrl(null);
+            resetBattleUiState();
             toast.show(t('home.battleConnectionLost'), { title: t('common.error') });
           }
         }
@@ -442,13 +443,13 @@ export default function App() {
       if (Math.random() > 0.5) setOppVotes((p) => p + 1);
     }, 800);
     return () => clearInterval(interval);
-  }, [inMatch, currentBattleId, practiceMode, toast, t]);
+  }, [inMatch, currentBattleId, practiceMode, toast, t, resetBattleUiState]);
 
-  // リアルバトル用: タイムアウト（約25秒）で強制的に結果を確定
+  // リアルバトル用: タイムアウト（約15秒）で強制的に結果を確定
   useEffect(() => {
     if (!inMatch || practiceMode || !currentBattleId) return;
 
-    const TIMEOUT_MS = 25000;
+    const TIMEOUT_MS = 15000;
     const timeoutId = setTimeout(async () => {
       if (finishBattleCalledRef.current) return;
       try {
@@ -477,9 +478,7 @@ export default function App() {
           toast.show(t('home.resultSaveFailed'), { title: t('common.error') });
         }
 
-        setCurrentBattleId(null);
-        setInMatch(false);
-        setOpponentPhotoUrl(null);
+        resetBattleUiState();
         setResultWin(didWin);
 
         const baseWin = 900;
@@ -491,10 +490,6 @@ export default function App() {
         );
         const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
         setResultPrizeSkr(prize);
-
-        if (didWin && !practiceMode) {
-          setVictoryOverlayVisible(true);
-        }
 
         if (didWin) {
           setSkrBalance((p: number) => p + prize);
@@ -525,15 +520,13 @@ export default function App() {
       } catch {
         if (!finishBattleCalledRef.current) {
           toast.show(t('home.battleConnectionLost'), { title: t('common.error') });
-          setInMatch(false);
-          setCurrentBattleId(null);
-          setOpponentPhotoUrl(null);
+          resetBattleUiState();
         }
       }
     }, TIMEOUT_MS);
 
     return () => clearTimeout(timeoutId);
-  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, toast, t, setSkrBalance, setMyStats]);
+  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, toast, t, setSkrBalance, setMyStats, resetBattleUiState]);
 
   // 練習モードで 15 点に達したら結果表示
   useEffect(() => {
@@ -644,7 +637,9 @@ export default function App() {
       return;
     }
     setSelectedMode(modeKey);
-    setMyPhotoUri(null);
+    // Keep the last selected photo so users can choose:
+    // - reuse immediately, or
+    // - retake/select another photo.
     setPracticeMode(practice);
     setModalVisible(true);
   };
@@ -825,19 +820,19 @@ export default function App() {
       }));
     }
 
+    setIsSearching(false);
+    setMatchmakingPhase('payment');
     setOpponentPhotoUrl(null);
     setIsRealMatch(false);
     setResultWin(isWin);
     setResultPrizeSkr(prizeSkr);
     setResultModalVisible(true);
-    if (isWin && !practiceMode) {
-      setVictoryOverlayVisible(true);
-    }
   };
 
   const onResultModalClose = () => {
     setResultModalVisible(false);
     finishBattleCalledRef.current = false;
+    resetBattleUiState();
   };
 
   const onResultRetry = () => {
@@ -845,7 +840,7 @@ export default function App() {
     finishBattleCalledRef.current = false;
     setMyVotes(0);
     setOppVotes(0);
-    setInMatch(true);
+    resetBattleUiState();
   };
 
   useFocusEffect(
@@ -868,9 +863,7 @@ export default function App() {
           );
           const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
           setResultPrizeSkr(prize);
-          setInMatch(false);
-          setCurrentBattleId(null);
-          setOpponentPhotoUrl(null);
+          resetBattleUiState();
           if (didWin) {
             setSkrBalance((p: number) => p + prize);
             setMyStats((prev) => ({
@@ -896,7 +889,7 @@ export default function App() {
           finishBattleCalledRef.current = true;
         })
         .catch(() => {});
-    }, [currentBattleId, inMatch])
+  }, [currentBattleId, inMatch, resetBattleUiState])
   );
 
   const renderHome = () => (
@@ -945,6 +938,13 @@ export default function App() {
           <NeonButton onPress={connectWallet}>
             {t('common.connectWallet')}
           </NeonButton>
+          <TouchableOpacity
+            style={styles.recoveryInlineLink}
+            onPress={() => router.push('/help-feedback')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.recoveryInlineLinkText}>{t('home.recoveryHelpCta')}</Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <>
@@ -1038,12 +1038,14 @@ export default function App() {
               modeLabel={`${selectedMode ? t(TIER_KEYS[selectedMode] ?? 'home.tierStreet') : ''} · ${t('home.you')} vs ${t('home.rival')}`}
               opponentPhotoUrl={opponentPhotoUrl}
               isRealMatch={isRealMatch}
+              isMatching={matchmakingPhase === 'matching' && !opponentPhotoUrl}
               labels={{
                 battleInProgress: t('home.battleInProgress'),
                 rivalRate: t('home.rivalRate'),
                 you: t('home.you'),
                 rival: t('home.rival'),
                 firstTo15: t('home.firstTo15'),
+                matchingOpponent: t('home.searchingOpponent'),
               }}
               votesFromJudgeLabel={!practiceMode ? t('home.votesFromJudge') : null}
             />
@@ -1099,7 +1101,7 @@ export default function App() {
         />
 
         <PracticeResultModal
-          visible={resultModalVisible}
+          visible={resultModalVisible && isScreenFocused}
           result={resultWin ? 'win' : 'lose'}
           prizeSkr={resultPrizeSkr}
           variant={practiceMode ? 'practice' : 'real'}
@@ -1109,12 +1111,6 @@ export default function App() {
             onResultModalClose();
             router.push('/(tabs)/profile');
           }}
-        />
-
-        <VictoryOverlay
-          visible={victoryOverlayVisible && !practiceMode && resultWin}
-          prizeSkr={resultPrizeSkr}
-          onDismiss={() => setVictoryOverlayVisible(false)}
         />
 
         <EntryModal
@@ -1188,6 +1184,15 @@ const styles = StyleSheet.create({
   practiceFirstBtn: { width: '100%', minHeight: 44, justifyContent: 'center' },
   practiceFirstBtnText: { color: COLORS.primary, fontWeight: '900', fontSize: 18, letterSpacing: 1 },
   practiceFirstBtnSub: { color: COLORS.textDim, fontSize: 12, marginTop: 6 },
+  recoveryInlineLink: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  recoveryInlineLinkText: { color: COLORS.textDim, fontSize: 12, fontWeight: '700' },
   connectDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, width: '100%' },
   connectDividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
   connectDividerText: { color: COLORS.textDim, fontSize: 12, marginHorizontal: 12 },

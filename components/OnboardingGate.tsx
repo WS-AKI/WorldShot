@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OnboardingScreen } from '@/components/OnboardingScreen';
+import { CustomSplashScreen } from '@/components/CustomSplashScreen';
 import { useWallet } from '@/contexts/wallet-context';
 
 const HAS_SEEN_ONBOARDING_KEY = '@worldshot_has_seen_onboarding';
@@ -29,7 +30,7 @@ export function OnboardingGate({ children }: Props) {
   };
 
   if (showOnboarding === null) {
-    return null;
+    return <CustomSplashScreen />;
   }
   if (showOnboarding) {
     return (

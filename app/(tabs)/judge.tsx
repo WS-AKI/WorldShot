@@ -26,6 +26,7 @@ import {
   getBattlesForJudge,
   getJudgePairIncluding,
   getActiveBattlesForVoting,
+  getLatestMyBattlePhotoForJudge,
   recordVote,
   recordReport,
   checkExpiredBattles,
@@ -130,20 +131,36 @@ export default function JudgeScreen() {
   const [listLoadError, setListLoadError] = useState(false);
   const toastOpacity = useState(new Animated.Value(0))[0];
   const [showSkrPop, setShowSkrPop] = useState(false);
+  const [myDemoPhotoUrl, setMyDemoPhotoUrl] = useState<string | null>(null);
 
   const voteScaleA = useSharedValue(1);
   const voteScaleB = useSharedValue(1);
+  const voteFlashA = useSharedValue(0);
+  const voteFlashB = useSharedValue(0);
   const photoAAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: voteScaleA.value }],
   }));
   const photoBAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: voteScaleB.value }],
   }));
+  const photoFlashAStyle = useAnimatedStyle(() => ({
+    opacity: voteFlashA.value,
+  }));
+  const photoFlashBStyle = useAnimatedStyle(() => ({
+    opacity: voteFlashB.value,
+  }));
   const runVotePulse = (choice: 'A' | 'B') => {
     const sv = choice === 'A' ? voteScaleA : voteScaleB;
+    const fv = choice === 'A' ? voteFlashA : voteFlashB;
     sv.value = withSequence(
-      withTiming(0.96, { duration: 60 }),
-      withSpring(1, { damping: 14, stiffness: 320 })
+      withTiming(0.98, { duration: 50 }),
+      withTiming(1.06, { duration: 90 }),
+      withSpring(1, { damping: 12, stiffness: 280 })
+    );
+    fv.value = withSequence(
+      withTiming(0.9, { duration: 80 }),
+      withTiming(0.2, { duration: 120 }),
+      withTiming(0, { duration: 220 })
     );
   };
 
@@ -228,6 +245,16 @@ export default function JudgeScreen() {
     });
   }, [walletAddress]);
 
+  useEffect(() => {
+    if (!walletAddress?.trim()) {
+      setMyDemoPhotoUrl(null);
+      return;
+    }
+    getLatestMyBattlePhotoForJudge(walletAddress)
+      .then((url) => setMyDemoPhotoUrl(url))
+      .catch(() => setMyDemoPhotoUrl(null));
+  }, [walletAddress]);
+
   const lastProfileFetchRef = useRef<number>(0);
   const PROFILE_REFETCH_MIN_MS = 8000;
   useFocusEffect(
@@ -298,15 +325,23 @@ export default function JudgeScreen() {
     setIsDemoMode(true);
     setJudgePairBattleIds(null);
     const pair = DEMO_PAIRS[demoPairIndex % DEMO_PAIRS.length];
+    if (myDemoPhotoUrl?.trim()) {
+      setJudgePair({ a: myDemoPhotoUrl, b: pair.b });
+      return;
+    }
     setJudgePair(pair);
-  }, [demoPairIndex]);
+  }, [demoPairIndex, myDemoPhotoUrl]);
 
   const loadNextDemoPair = useCallback(() => {
     const nextIndex = (demoPairIndex + 1) % DEMO_PAIRS.length;
     setDemoPairIndex(nextIndex);
     const pair = DEMO_PAIRS[nextIndex];
+    if (myDemoPhotoUrl?.trim()) {
+      setJudgePair({ a: myDemoPhotoUrl, b: pair.b });
+      return;
+    }
     setJudgePair(pair);
-  }, [demoPairIndex]);
+  }, [demoPairIndex, myDemoPhotoUrl]);
 
   const loadNextJudgePair = () => {
     if (isDemoMode) {
@@ -352,7 +387,7 @@ export default function JudgeScreen() {
 
   const handleVote = async (choice: 'A' | 'B') => {
     if (stamina <= 0) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
     if (isDemoMode) {
       setStamina((s) => s - 1);
@@ -598,6 +633,10 @@ export default function JudgeScreen() {
                   width={SCREEN_WIDTH * 0.7}
                   height={SCREEN_WIDTH * 0.9}
                 />
+                <AnimatedReanimated.View
+                  pointerEvents="none"
+                  style={[styles.voteFlashOverlay, photoFlashAStyle]}
+                />
                 <View style={styles.photoLabelBox}>
                   <Text style={styles.photoLabel}>A</Text>
                 </View>
@@ -633,6 +672,10 @@ export default function JudgeScreen() {
                   width={SCREEN_WIDTH * 0.7}
                   height={SCREEN_WIDTH * 0.9}
                 />
+                <AnimatedReanimated.View
+                  pointerEvents="none"
+                  style={[styles.voteFlashOverlay, photoFlashBStyle]}
+                />
                 <View style={[styles.photoLabelBox, { backgroundColor: COLORS.secondary }]}>
                   <Text style={styles.photoLabel}>B</Text>
                 </View>
@@ -656,18 +699,21 @@ export default function JudgeScreen() {
               <View
                 style={[
                   styles.toast,
-                  { backgroundColor: lastJudgeResult === 'WIN' ? COLORS.success : COLORS.lose },
+                  lastJudgeResult === 'WIN' ? styles.toastWin : styles.toastLose,
                 ]}
               >
-                <Text style={styles.toastText}>
+                <Text style={styles.toastTitle}>
                   {lastJudgeResult === 'WIN' ? t('judge.voteSuccess') : t('judge.voteMiss')}
                 </Text>
+                {lastJudgeResult === 'WIN' && (
+                  <Text style={styles.toastReward}>+1 SKR</Text>
+                )}
               </View>
             )}
             {showDemoToast && (
-              <Animated.View style={[styles.demoToast, { opacity: toastOpacity }]}>
-                <Text style={styles.demoToastTitle}>{demoToastMessage}</Text>
-                <Text style={styles.demoToastReward}>{t('judge.skrDemo')}</Text>
+              <Animated.View style={[styles.demoToast, styles.toastWin, { opacity: toastOpacity }]}>
+                <Text style={styles.toastTitle}>{demoToastMessage}</Text>
+                <Text style={styles.toastReward}>{t('judge.skrDemo')}</Text>
               </Animated.View>
             )}
             {/* 練習モード時のみ、写真の下に「バトルがありません」を表示（重ならないようフッターとして配置） */}
@@ -947,6 +993,19 @@ const styles = StyleSheet.create({
   voteScrollContent: { paddingBottom: 40, flexGrow: 1 },
   photoHalf: { flex: 1, minHeight: 200, position: 'relative', justifyContent: 'center', alignItems: 'center' },
   photoTouchArea: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
+  voteFlashOverlay: {
+    position: 'absolute',
+    width: '78%',
+    height: '82%',
+    borderRadius: Radius.lg,
+    borderWidth: 2,
+    borderColor: 'rgba(0,243,255,0.85)',
+    backgroundColor: 'rgba(0,243,255,0.16)',
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 20,
+  },
   photoImg: { width: '100%', height: '100%' },
   obeliskFrame: {
     width: '78%',
@@ -1015,11 +1074,40 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 100,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
+    minWidth: 190,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    elevation: 10,
   },
-  toastText: { color: '#000', fontWeight: 'bold' },
+  toastWin: {
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    borderColor: 'rgba(0,243,255,0.8)',
+    shadowColor: COLORS.primary,
+  },
+  toastLose: {
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    borderColor: 'rgba(255,107,107,0.78)',
+    shadowColor: COLORS.lose,
+  },
+  toastTitle: {
+    color: '#fff',
+    fontWeight: '900',
+    fontSize: 16,
+    letterSpacing: 0.6,
+  },
+  toastReward: {
+    marginTop: 3,
+    color: COLORS.primary,
+    fontWeight: '900',
+    fontSize: 14,
+    letterSpacing: 0.5,
+  },
   maintenanceBadgeJudge: {
     position: 'absolute',
     top: 50,
@@ -1055,30 +1143,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 100,
     alignSelf: 'center',
-    backgroundColor: COLORS.success,
-    paddingHorizontal: 28,
-    paddingVertical: 16,
-    borderRadius: 16,
     alignItems: 'center',
-    shadowColor: COLORS.success,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 12,
-    elevation: 10,
-    borderWidth: 2,
-    borderColor: 'rgba(0,255,157,0.5)',
-  },
-  demoToastTitle: {
-    color: '#000',
-    fontWeight: '900',
-    fontSize: 18,
-    letterSpacing: 1,
-  },
-  demoToastReward: {
-    color: '#000',
-    fontWeight: 'bold',
-    fontSize: 14,
-    marginTop: 4,
-    opacity: 0.8,
   },
 });

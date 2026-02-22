@@ -271,7 +271,15 @@ function getEvolutionVideoSourceForMonster(monster: MonsterRow | null): number |
   const isLegacyUrFire = !key && rank === 'ur' && monster.type === 'FIRE';
   const isLikelyPrimalRexLegacy = !key && !rank && monster.type === 'FIRE' && name.includes('rex');
   if (isPrimalRex || isLegacyUrFire || isLikelyPrimalRexLegacy) return EVOLUTION_UR_FIRE_VIDEO;
-  return undefined;
+
+  // Remaining UR → fire effect
+  if (rank === 'ur' || key.startsWith('ur_')) return EVOLUTION_UR_FIRE_VIDEO;
+
+  // Remaining SR → dark singularity effect
+  if (isSrFamily) return EVOLUTION_SR_DARK_VIDEO;
+
+  // R / N / unknown → fire effect (best visual for all ranks)
+  return EVOLUTION_UR_FIRE_VIDEO;
 }
 
 function getEvolutionFrameModeForMonster(monster: MonsterRow | null): 'cover' | 'contain' {

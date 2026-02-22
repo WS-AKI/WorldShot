@@ -18,7 +18,7 @@ type Props = {
   frameMode?: 'cover' | 'contain';
 };
 
-const EVOLUTION_VIDEO_SOURCE = require('@/assets/videos/effects/evolution-lightning-watermarked.mp4');
+const EVOLUTION_VIDEO_SOURCE = require('@/assets/videos/effects/evolution-ur-fire-ground-cracks-lite.mov');
 
 export function EvolutionEffectOverlay({ phase, videoSource, clarity = 'normal', frameMode = 'cover' }: Props) {
   const player = useVideoPlayer(videoSource ?? EVOLUTION_VIDEO_SOURCE, (videoPlayer) => {

@@ -938,6 +938,9 @@ export default function App() {
           <NeonButton onPress={connectWallet}>
             {t('common.connectWallet')}
           </NeonButton>
+          <View style={styles.mwaBadge}>
+            <Text style={styles.mwaBadgeText}>⚡ Solana Mobile Wallet Adapter (MWA)</Text>
+          </View>
           <TouchableOpacity
             style={styles.recoveryInlineLink}
             onPress={() => router.push('/help-feedback')}
@@ -952,6 +955,9 @@ export default function App() {
         <View style={styles.headerLeft}>
           <Text style={styles.greeting}>{t('home.welcomeBack')}</Text>
           <Text style={styles.greetingSub}>SOL {solBalance.toFixed(4)} / SKR {skrBalance}</Text>
+          <View style={styles.mwaConnectedBadge}>
+            <Text style={styles.mwaConnectedBadgeText}>⚡ MWA</Text>
+          </View>
         </View>
         <View style={styles.headerActions}>
           <PressableScale
@@ -1197,6 +1203,38 @@ const styles = StyleSheet.create({
   connectDividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
   connectDividerText: { color: COLORS.textDim, fontSize: 12, marginHorizontal: 12 },
   connectHint: { color: COLORS.textDim, fontSize: 14, marginBottom: 16 },
+  mwaBadge: {
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(153,69,255,0.5)',
+    backgroundColor: 'rgba(153,69,255,0.1)',
+    alignSelf: 'center',
+  },
+  mwaBadgeText: {
+    color: 'rgba(200,160,255,0.9)',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  mwaConnectedBadge: {
+    marginTop: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(153,69,255,0.4)',
+    backgroundColor: 'rgba(153,69,255,0.1)',
+  },
+  mwaConnectedBadgeText: {
+    color: 'rgba(200,160,255,0.85)',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   headerLeft: { flex: 1, paddingRight: 12 },
   headerActions: { alignItems: 'flex-end', gap: 8 },

@@ -33,6 +33,9 @@ const DEFAULT_COPY = {
   close: 'Close',
 };
 
+const MWA_NOT_AVAILABLE_HINT =
+  'WorldShot integrates Solana Mobile Wallet Adapter (MWA) for native in-app signing — no browser extension needed.\n\nOn Saga / Seeker: tap "Reconnect" and approve the request in Phantom or any MWA-compatible wallet.\n\nOn other devices: use Practice Mode to explore the app.';
+
 /**
  * ウォレット未検出・接続拒否時に表示するモーダル。
  * ユーザーに「Phantom 等を開いてください」と誘導し、再接続を促す。
@@ -45,7 +48,9 @@ export function WalletErrorModal({
   onClose,
   copy: copyProp,
 }: Props) {
-  const copy = copyProp ?? DEFAULT_COPY;
+  const copy = copyProp ?? (kind === 'not_available'
+    ? { ...DEFAULT_COPY, title: 'Solana Mobile Wallet Adapter (MWA)' }
+    : DEFAULT_COPY);
 
   const handleClose = () => {
     try {
@@ -66,7 +71,7 @@ export function WalletErrorModal({
     onRetry();
   };
 
-  const displayMessage = message ?? (kind === 'not_available' ? copy.hint : copy.hint);
+  const displayMessage = message ?? (kind === 'not_available' ? MWA_NOT_AVAILABLE_HINT : copy.hint);
 
   if (!visible) return null;
 

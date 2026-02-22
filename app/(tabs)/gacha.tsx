@@ -271,7 +271,16 @@ function getEvolutionVideoSourceForMonster(monster: MonsterRow | null): number |
   const isLegacyUrFire = !key && rank === 'ur' && monster.type === 'FIRE';
   const isLikelyPrimalRexLegacy = !key && !rank && monster.type === 'FIRE' && name.includes('rex');
   if (isPrimalRex || isLegacyUrFire || isLikelyPrimalRexLegacy) return EVOLUTION_UR_FIRE_VIDEO;
-  return undefined;
+
+  // Fallback: all remaining UR get the fire effect (most dramatic)
+  const isUrFamily = rank === 'ur' || key.startsWith('ur_');
+  if (isUrFamily) return EVOLUTION_UR_FIRE_VIDEO;
+
+  // Remaining SR (non-dark, non-water) get the dark singularity effect
+  if (isSrFamily) return EVOLUTION_SR_DARK_VIDEO;
+
+  // N / R monsters also get a clean video rather than nothing
+  return EVOLUTION_UR_FIRE_VIDEO;
 }
 
 function getEvolutionFrameModeForMonster(monster: MonsterRow | null): 'cover' | 'contain' {

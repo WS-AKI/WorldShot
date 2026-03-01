@@ -1,13 +1,13 @@
 import React, { useRef } from 'react';
 import {
   Animated,
-  Image,
   Pressable,
   StyleSheet,
   View,
   ViewStyle,
   ImageSourcePropType,
 } from 'react-native';
+import { SafeImage } from '@/components/ui/SafeImage';
 import { COLORS, Radius } from '@/constants/design';
 
 type ObeliskState = 'idle' | 'active' | 'win';
@@ -62,7 +62,7 @@ export function ObeliskFrame({
         } as const;
       case 'active':
         return {
-          borderColor: COLORS.neonCyan,
+          borderColor: COLORS.primary,
           shadowOpacity: 0.6,
           shadowRadius: 14,
           borderWidth: 1.5,
@@ -107,7 +107,7 @@ export function ObeliskFrame({
       >
         <View style={styles.inner}>
           {imageSource ? (
-            <Image source={imageSource} style={styles.image} resizeMode="cover" />
+            <SafeImage source={imageSource} style={styles.image} resizeMode="cover" />
           ) : renderPlaceholder ? (
             renderPlaceholder()
           ) : (

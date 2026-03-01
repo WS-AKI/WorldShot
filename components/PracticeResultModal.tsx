@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, View, TouchableOpacity, Animated, Dimensions, ImageBackground } from 'react-native';
+import { PLACEHOLDER_IMAGE_SOURCE } from '@/src/utils/imageFallback';
 import * as Haptics from 'expo-haptics';
 import { SkrCountUp } from '@/components/SkrCountUp';
 import { useLocale } from '@/contexts/locale-context';
@@ -231,6 +232,10 @@ export function PracticeResultModal({
   const resultArtwork = isWin
     ? require('@/assets/images/effects/result-victory.png')
     : require('@/assets/images/effects/result-defeat.png');
+  const [bgSource, setBgSource] = useState(resultArtwork);
+  useEffect(() => {
+    setBgSource(resultArtwork);
+  }, [resultArtwork]);
   const displayPrize = isWin && !isReal ? Math.max(prizeSkr, 200) : prizeSkr;
   const showCelebration = isWin && !isReal;
   const prizeSuffix = isReal ? ` ${t('result.skrSuffix')}` : ` ${t('result.skrDemoSuffix')}`;
@@ -250,7 +255,8 @@ export function PracticeResultModal({
 
         <View style={[styles.card, isWin && styles.cardWin]}>
           <ImageBackground
-            source={resultArtwork}
+            source={bgSource}
+            onError={() => setBgSource(PLACEHOLDER_IMAGE_SOURCE)}
             style={styles.resultVisual}
             imageStyle={[styles.resultArtworkImage, isWin ? styles.resultArtworkImageWin : styles.resultArtworkImageLose]}
           >

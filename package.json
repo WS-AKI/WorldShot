@@ -6,11 +6,13 @@
     "start": "expo start --port 8081",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
+    "android:device": "expo run:android --device",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "test:ci": "jest --ci --coverage --maxWorkers=2"
+    "test:ci": "jest --ci --coverage --maxWorkers=2",
+    "prepare": "husky"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -74,7 +76,13 @@
     "eslint-config-expo": "~10.0.0",
     "jest": "^29.7.0",
     "jest-expo": "~52.0.3",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.4.3",
+    "sharp": "^0.33.5"
   },
-  "private": true
+  "private": true,
+  "lint-staged": {
+    "assets/images/monsters/monsters_final/*.{jpg,jpeg,png}": "node scripts/process-monsters.js"
+  }
 }

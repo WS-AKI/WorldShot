@@ -1,66 +1,41 @@
 /**
- * モンスターデータベース（拡張性対応版）
- * 
- * 構造:
- *   MONSTER_DB[Rank][Element] = MonsterDef[]
- * 
- * 使用例:
- *   - ガチャで Rank (ur/sr/r/n) を決定
- *   - 写真解析で Element (fire/water/thunder/dark) を決定
- *   - MONSTER_DB[rank][element] の配列から weight に基づいて抽選
+ * モンスターデータベース（Registry から自動導出・編集不要）
+ *
+ * 構造: MONSTER_DB[Rank][Element] = MonsterDef[]
+ * 元データは src/config/monsterRegistry.ts の MONSTER_REGISTRY のみ。
  */
 
+import { MONSTER_REGISTRY } from '@/src/config/monsterRegistry';
+import type { MonsterRank, MonsterElement } from '@/src/config/monsterRegistry';
+
 export interface MonsterDef {
-  id: string;      // ユニークID (例: ur_fire_01)
-  name: string;    // 表示名
-  weight: number;  // 排出重み（デフォルト100）
+  id: string;
+  name: string;
+  weight: number;
 }
 
-export type MonsterRank = 'ur' | 'sr' | 'r' | 'n';
-export type MonsterElement = 'fire' | 'water' | 'thunder' | 'dark' | 'light' | 'forest' | 'shadow';
+export type { MonsterRank, MonsterElement };
 
-export const MONSTER_DB: Record<
+function buildMonsterDb(): Record<
   MonsterRank,
   Partial<Record<MonsterElement, MonsterDef[]>>
-> = {
-  ur: {
-    fire: [
-      { id: 'ur_fire_01', name: 'Primal Rex', weight: 100 },
-      { id: 'ur_fire_02', name: 'Inferno Dragon', weight: 50 }, // よりレア
-    ],
-    water: [
-      { id: 'ur_water_01', name: 'Deep Kraken', weight: 100 },
-    ],
-  },
-  sr: {
-    thunder: [
-      { id: 'sr_thunder_01', name: 'Thunder Griffin', weight: 100 },
-      { id: 'sr_thunder_02', name: 'Volt Chimaera', weight: 70 },
-    ],
-    dark: [
-      { id: 'sr_dark_01', name: 'Anubis Lord', weight: 100 },
-    ],
-    fire: [
-      { id: 'sr_fire_01', name: 'Flame Wyvern', weight: 100 },
-    ],
-    water: [
-      { id: 'sr_water_01', name: 'Tidal Leviathan', weight: 100 },
-    ],
-  },
-  r: {
-    fire: [
-      { id: 'r_fire_01', name: 'Fire Salamander', weight: 100 },
-    ],
-    water: [
-      { id: 'r_water_01', name: 'Aqua Serpent', weight: 100 },
-    ],
-  },
-  n: {
-    dark: [
-      { id: 'n_dark_01', name: 'Shadow Pup', weight: 100 },
-    ],
-  },
-};
+> {
+  const db: Record<MonsterRank, Partial<Record<MonsterElement, MonsterDef[]>>> = {
+    ur: {},
+    sr: {},
+    r: {},
+    n: {},
+  };
+  for (const m of MONSTER_REGISTRY) {
+    const rank = m.rank;
+    const el = m.element;
+    if (!db[rank][el]) db[rank][el] = [];
+    db[rank][el]!.push({ id: m.id, name: m.name, weight: m.weight });
+  }
+  return db;
+}
+
+export const MONSTER_DB = buildMonsterDb();
 
 /**
  * weight に基づいて配列から1体を抽選する

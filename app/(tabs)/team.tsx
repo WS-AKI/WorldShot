@@ -288,20 +288,20 @@ export default function TeamScreen() {
               {teamsList.length === 0 ? (
                 <Text style={styles.listEmptyText}>No teams yet. Create one above.</Text>
               ) : (
-                teamsList.map((t) => (
-                  <View key={t.id} style={styles.teamRow}>
+                teamsList.map((team) => (
+                  <View key={team.id} style={styles.teamRow}>
                     <View style={styles.teamRowInfo}>
-                      <Text style={styles.teamRowName}>{t.name || '—'}</Text>
-                      <Text style={styles.teamRowId}>{t.id.slice(0, 8)}…</Text>
+                      <Text style={styles.teamRowName}>{team.name || '—'}</Text>
+                      <Text style={styles.teamRowId}>{team.id.slice(0, 8)}…</Text>
                     </View>
                     <TouchableOpacity
-                      style={[styles.joinListBtn, joiningTeamId === t.id && styles.btnDisabled]}
-                      onPress={() => onJoinTeamFromList(t.id)}
+                      style={[styles.joinListBtn, joiningTeamId === team.id && styles.btnDisabled]}
+                      onPress={() => onJoinTeamFromList(team.id)}
                       activeOpacity={0.8}
                       disabled={joiningTeamId !== null}
                     >
                       <Text style={styles.joinListBtnText}>
-                        {joiningTeamId === t.id ? 'Joining...' : t('profile.join')}
+                        {joiningTeamId === team.id ? 'Joining...' : t('profile.join')}
                       </Text>
                     </TouchableOpacity>
                   </View>

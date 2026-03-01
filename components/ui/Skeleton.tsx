@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle, type DimensionValue } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -40,8 +40,9 @@ export function SkeletonLine({ width = '100%', height = 12, style, delay = 0 }: 
     opacity: opacity.value,
   }));
 
+  const sizeStyle: ViewStyle = { width: width as DimensionValue, height };
   return (
-    <View style={[styles.line, { width, height }, style]}>
+    <View style={[styles.line, sizeStyle, style]}>
       <Animated.View style={[styles.shimmer, StyleSheet.absoluteFill, animatedStyle]} />
     </View>
   );
@@ -74,8 +75,9 @@ export function SkeletonBlock({
     opacity: opacity.value,
   }));
 
+  const blockStyle: ViewStyle = { width: width as DimensionValue, height, borderRadius };
   return (
-    <View style={[styles.block, { width, height, borderRadius }, style]}>
+    <View style={[styles.block, blockStyle, style]}>
       <Animated.View style={[styles.shimmer, StyleSheet.absoluteFill, { borderRadius }, animatedStyle]} />
     </View>
   );

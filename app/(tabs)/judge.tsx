@@ -22,6 +22,7 @@ import AnimatedReanimated, {
   withSpring,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import { SafeImage } from '@/components/ui/SafeImage';
 import {
   getBattlesForJudge,
   getJudgePairIncluding,
@@ -474,7 +475,7 @@ export default function JudgeScreen() {
       : t('judge.waitingOpponent');
     return (
       <GlassCard style={styles.battleCard}>
-        <Image source={{ uri: item.photo_url }} style={styles.battleCardImage} resizeMode="cover" />
+        <SafeImage source={{ uri: item.photo_url ?? '' }} style={styles.battleCardImage} resizeMode="cover" />
         {isPractice && (
           <View style={styles.practiceBadge}>
             <Text style={styles.practiceBadgeText}>{t('judge.practiceTag')}</Text>

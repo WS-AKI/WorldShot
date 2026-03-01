@@ -124,9 +124,15 @@ Admin タブを表示するには、**Admin として使う Devnet ウォレッ�
 
 WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** を使用します。**Expo Go では動きません**。Saga/Seeker 実機で Phantom 等と連携するには **Development Build** が必要です。
 
-1. `npx eas build --profile development --platform android` で APK をビルド
-2. 生成された APK を端末にインストール
-3. `npx expo start --dev-client` で開発サーバーに接続して起動
+1. **USB で Seeker を接続して実機でビルド・起動する場合**  
+   - `adb devices` で端末が認識されているか確認  
+   - `npm run android:device`（または `npx expo run:android --device`）で実機にビルド・インストールして起動  
+   - デバッグするときは、別ターミナルで `npx expo start --dev-client` を実行してからアプリを開く（ログは Metro のターミナルに表示される）
+
+2. **EAS で APK だけ作る場合**  
+   - `npx eas build --profile development --platform android` で APK をビルド  
+   - 生成された APK を端末にインストール  
+   - `npx expo start --dev-client` で開発サーバーに接続して起動
 
 `eas.json` の `development` プロファイルで `developmentClient: true` が設定済みです。Seeker Coin (SKR) のオンチェーン残高を表示するには `lib/solana-mwa.ts` の `SKR_MINT_DEVNET` を実際の SKR トークン Mint アドレスに差し替えてください。
 

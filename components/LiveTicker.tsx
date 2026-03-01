@@ -69,7 +69,7 @@ export function LiveTicker() {
       <View style={styles.label}>
         <Text style={styles.labelText}>LIVE</Text>
       </View>
-      <View style={styles.track} overflow="hidden">
+      <View style={[styles.track, { overflow: 'hidden' as const }]}>
         <Animated.View style={[styles.content, { width: ONE_CYCLE_WIDTH * 2 }, animatedStyle]}>
           <Text style={styles.text} numberOfLines={1}>
             {text}    ◆    {text}

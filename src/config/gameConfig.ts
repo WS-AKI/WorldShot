@@ -10,6 +10,9 @@ export const DEMO_INITIAL_SKR = 5000;
 /** デモモード時に MWA を呼ばずに使う仮アドレス（接続エラー・署名フリーズを防ぐ） */
 export const DEMO_WALLET_ADDRESS = 'demo-worldshot-local';
 
+/** 初回ログイン時・デモチャージボタンで付与する SKR 量（審査員がトークン不足にならないよう） */
+export const INITIAL_SKR_GRANT_AMOUNT = 1000;
+
 /** Imprinting Hatch: この日数以上「登録」とみなすと isAncient の対象（デモ用・本番では profiles.created_at 等と比較） */
 export const USER_REGISTRATION_DAYS = 7;
 

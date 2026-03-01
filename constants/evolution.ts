@@ -7,6 +7,7 @@ export const EVOLUTION_STAGES = {
     status: 'EGG' as const,
     imageUrl: 'https://images.unsplash.com/photo-1484069555208-8f8bd8a83494?w=600&q=80',
     defaultLevel: 0,
+    namePrefix: '',
   },
   BABY: {
     status: 'BABY' as const,

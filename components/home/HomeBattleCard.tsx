@@ -96,7 +96,7 @@ export function HomeBattleCard({
         </View>
       </View>
       <View style={styles.progressBar}>
-        <View style={[styles.progressFill, { width: progressWidth }]} />
+        <View style={[styles.progressFill, { width: progressWidth as import('react-native').DimensionValue }]} />
       </View>
       <Text style={styles.limitText}>{labels.firstTo15}</Text>
       {votesFromJudgeLabel ? (

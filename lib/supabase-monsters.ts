@@ -1,12 +1,20 @@
 /**
  * Supabase: モンスター（相棒・卵）の取得・ガチャ
+ * シーカーシステム: 孵化・進化は evolutionLogic の確定ロジックを使用（ランダム排出なし）
  */
 import { supabase } from './supabase';
 import { EVOLUTION_STAGES, type EvolutionStageKey, type MonsterStyle } from '@/constants/evolution';
-import { MONSTER_DB, selectMonster, type MonsterRank, type MonsterElement, parseMonsterId } from '@/src/constants/monsterData';
-import { IS_DEMO_MODE } from '@/src/config/gameConfig';
-import { MONSTER_ASSETS } from '@/assets/monsterAssets';
-
+import { MONSTER_DB, selectMonster, parseMonsterId } from '@/src/constants/monsterData';
+import { MONSTER_REGISTRY } from '@/src/config/monsterRegistry';
+import {
+  determineInitialMonster,
+  attemptEvolution,
+  determineAttributeFromPhoto,
+  toRegistryMonsterId,
+  fromRegistryMonsterId,
+  type MonsterAttribute,
+  type UserPlayStats,
+} from '@/src/utils/evolutionLogic';
 export type MonsterStatus = 'EGG' | 'HATCHED' | 'BABY' | 'ADULT';
 export type MonsterType = 'FIRE' | 'WATER' | 'FOREST' | 'EGG' | 'SHADOW' | 'LIGHT' | 'THUNDER' | 'DARK';
 
@@ -35,9 +43,21 @@ export type MonsterRow = {
 };
 
 const EGG_IMAGE_URL = 'https://images.unsplash.com/photo-1484069555208-8f8bd8a83494';
-const DEMO_RANK_SEQUENCE: MonsterRank[] = ['n', 'r', 'sr', 'ur'];
-let demoRankSequenceIndex = 0;
-let demoSrElementIndex = 0;
+
+/** Registry の element (小文字) を MonsterType に変換 */
+function elementToMonsterType(element: string): MonsterType {
+  const lower = element.toLowerCase();
+  const map: Record<string, MonsterType> = {
+    fire: 'FIRE',
+    water: 'WATER',
+    thunder: 'THUNDER',
+    dark: 'DARK',
+    light: 'LIGHT',
+    forest: 'FOREST',
+    shadow: 'DARK',
+  };
+  return map[lower] ?? 'FIRE';
+}
 
 /**
  * 指定ウォレットが所有するモンスター一覧を取得（最新順）
@@ -60,60 +80,26 @@ export async function getMyMonsters(walletAddr: string): Promise<MonsterRow[]> {
 }
 
 /**
- * ランク抽選ロジック（ガチャ時に実行）
- * デモモード: 体験重視の高レア寄せ確率
- * 本番モード: 低確率テーブル（仮）
- */
-function selectEggRank(forceLegendary: boolean): MonsterRank {
-  if (forceLegendary) return 'ur';
-
-  if (IS_DEMO_MODE) {
-    // Demo deterministic order: N -> R -> SR -> UR
-    const rank = DEMO_RANK_SEQUENCE[demoRankSequenceIndex % DEMO_RANK_SEQUENCE.length];
-    demoRankSequenceIndex += 1;
-    return rank;
-  }
-
-  const r = Math.random();
-  // 本番想定（仮）: ur: 1%, sr: 9%, r: 30%, n: 60%
-  if (r < 0.01) return 'ur';
-  if (r < 0.10) return 'sr';
-  if (r < 0.40) return 'r';
-  return 'n';
-}
-
-/**
  * ガチャ実行：卵を1つ購入して monsters に INSERT
- * ※ 初回無料（所持数0のときコストを引かない）は呼び出し側で判定すること。
- * 
- * 新しいロジック:
- *   1. ランク（ur/sr/r/n）を抽選
- *   2. 卵として monsters に INSERT（egg_rank を保存）
- *   3. ハッチ時に写真の色から属性を決定し、ランク×属性でモンスターを抽選
+ * シーカーシステム: ランク抽選は行わず、卵は常に中立状態で作成。
+ * 孵化時に写真から確定で N 段階のモンスターが決まる。
  */
 export async function hatchEgg(
   walletAddr: string,
-  options?: { forceLegendary?: boolean }
+  _options?: { forceLegendary?: boolean }
 ): Promise<{ id: string } | null> {
   const addr = walletAddr?.trim();
   if (!addr) return null;
-
-  const forceLegendary = options?.forceLegendary ?? false;
-  const rank = selectEggRank(forceLegendary);
-
-  // 卵画像をランクに応じて選択
-  const eggImageUrl = EGG_IMAGE_URL; // フォールバック用
-  const eggImage = (MONSTER_ASSETS.eggs as Record<string, any>)[rank] || MONSTER_ASSETS.mystery;
 
   const { data, error } = await supabase
     .from('monsters')
     .insert({
       owner_wallet: addr,
       status: 'EGG',
-      type: 'EGG', // ハッチまで EGG のまま
-      image_url: EGG_IMAGE_URL, // 一時的にデフォルト（後で画像URL解決に変更可能）
-      style: rank === 'ur' ? 'MYSTICAL' : 'COOL',
-      egg_rank: rank, // ランクを保存
+      type: 'EGG',
+      image_url: EGG_IMAGE_URL,
+      style: 'COOL',
+      egg_rank: 'n', // シーカー: 孵化時に写真で確定するため固定
     })
     .select('id')
     .single();
@@ -216,7 +202,7 @@ export async function debugForceEvolve(
     .eq('id', monsterId)
     .single();
 
-  let imageUrl = nextStage.imageUrl;
+  let imageUrl: string = nextStage.imageUrl;
   let displayName = currentName || `${nextStage.namePrefix ?? ''}Monster`;
 
   // monster_key が存在する場合、それから画像URLと名前を取得
@@ -280,7 +266,7 @@ export async function debugRevertToBaby(monsterId: string): Promise<boolean> {
     .eq('status', 'ADULT')
     .single();
 
-  let imageUrl = nextStage.imageUrl;
+  let imageUrl: string = nextStage.imageUrl;
   let displayName = nextStage.namePrefix ? `${nextStage.namePrefix}Monster` : 'Baby Monster';
 
   // monster_key が存在する場合、それから画像URLと名前を取得
@@ -323,54 +309,28 @@ export async function debugRevertToBaby(monsterId: string): Promise<boolean> {
 }
 
 /**
- * HatchElement (大文字) を MonsterElement (小文字) に変換
- */
-function hatchElementToMonsterElement(element: string): MonsterElement | null {
-  const lower = element.toLowerCase();
-  const mapping: Record<string, MonsterElement> = {
-    fire: 'fire',
-    water: 'water',
-    forest: 'forest',
-    light: 'light',
-    shadow: 'dark',
-    thunder: 'thunder',
-    dark: 'dark',
-  };
-  return mapping[lower] || null;
-}
-
-/**
  * モンスターキーから画像URLを取得する（baby/adult）
  * 注意: 画像の実際の解決はクライアント側（monsterAssets.ts）で行う。
- * ここでは Supabase に保存するための識別子を返す。
  */
 function getMonsterImageUrlFromKey(monsterKey: string, stage: 'baby' | 'adult'): string {
-  // クライアント側で monster_key から画像を解決するための識別子
-  // 将来的にリモート画像URLを使う場合はここで URL 文字列を返す
   return `local://monster/${monsterKey}_${stage}`;
 }
 
 /**
- * Imprinting Hatch: update an EGG to BABY with the given element (from photo color analysis).
- * 
- * 新しいロジック:
- *   1. 卵のランク（egg_rank）を取得
- *   2. 写真から決定した属性（element）を取得
- *   3. MONSTER_DB[rank][element] から weight に基づいてモンスターを抽選
- *   4. 選ばれたモンスターの monster_key と name を保存
- *   5. BABY ステージの画像を設定
+ * シーカーシステム: 写真＋プレイスタイルから初期モンスターを決定し、卵を BABY に更新する。
+ * userStats 未指定時は battleCount: 0, judgeCount: 0 で種族 01。
  */
 export async function imprintHatchToBaby(
   monsterId: string,
-  element: MonsterType,
-  options?: { style?: MonsterStyle; isAncient?: boolean }
+  photoUri: string,
+  options?: { style?: MonsterStyle; isAncient?: boolean; userStats?: UserPlayStats }
 ): Promise<boolean> {
-  if (element === 'EGG') return false;
+  const uri = (photoUri ?? '').trim();
+  if (!uri) return false;
 
-  // 既存のモンスターデータを取得（egg_rank を確認するため）
   const { data: existingMonster, error: fetchError } = await supabase
     .from('monsters')
-    .select('egg_rank')
+    .select('id')
     .eq('id', monsterId)
     .eq('status', 'EGG')
     .single();
@@ -382,112 +342,24 @@ export async function imprintHatchToBaby(
     return false;
   }
 
-  // Normalize rank defensively to avoid unintended rank upgrade/fallback visuals.
-  const rawRank = String(existingMonster.egg_rank ?? '').toLowerCase().trim();
-  const rank: MonsterRank =
-    rawRank === 'ur' || rawRank === 'sr' || rawRank === 'r' || rawRank === 'n'
-      ? (rawRank as MonsterRank)
-      : 'n';
-  const monsterElement = hatchElementToMonsterElement(element);
-
-  if (!monsterElement) {
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.error('imprintHatchToBaby: invalid element', element);
-    }
-    return false;
-  }
-
-  // Demo override for scripted showcase:
-  // - UR hatches as fire only
-  // - SR alternates fire/dark
-  const effectiveElement: MonsterElement =
-    IS_DEMO_MODE && rank === 'ur'
-      ? 'fire'
-      : IS_DEMO_MODE && rank === 'sr'
-        ? (demoSrElementIndex++ % 2 === 0 ? 'water' : 'dark')
-        : monsterElement;
-
-  // ランク×属性からモンスターを抽選
-  let selectedMonster = selectMonster(rank, effectiveElement);
-  if (IS_DEMO_MODE && effectiveElement === 'fire') {
-    const fixedUrFire01 = (MONSTER_DB.ur.fire ?? []).find((m) => m.id === 'ur_fire_01') ?? null;
-    if (fixedUrFire01) selectedMonster = fixedUrFire01;
-  }
-  // フォールバック規則:
-  // UR で該当属性が未定義の場合、ur.fire へ寄せて Primal Rex 系を優先する。
-  if (!selectedMonster && rank === 'ur' && effectiveElement !== 'fire') {
-    selectedMonster = selectMonster('ur', 'fire');
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.warn(
-        `imprintHatchToBaby: fallback rank=ur, element=${effectiveElement} -> element=fire`
-      );
-    }
-  }
-
-  if (!selectedMonster) {
-    // 該当するモンスターがない場合のフォールバック
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.warn(`imprintHatchToBaby: no monster found for rank=${rank}, element=${effectiveElement}`);
-    }
-    // デフォルトのモンスター情報で進める
-    const nextStage = EVOLUTION_STAGES.BABY;
-    const style: MonsterStyle = options?.style ?? RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
-    const updatePayload: Record<string, unknown> = {
-      status: nextStage.status,
-      type: element,
-      image_url: nextStage.imageUrl,
-      level: nextStage.defaultLevel,
-      name: nextStage.namePrefix ? `${nextStage.namePrefix}Monster` : 'Baby Monster',
-      style,
-    };
-    if (options?.isAncient === true) {
-      updatePayload.is_ancient = true;
-    }
-
-    const { error } = await supabase
-      .from('monsters')
-      .update(updatePayload)
-      .eq('id', monsterId)
-      .eq('status', 'EGG');
-
-    if (error) {
-      if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('imprintHatchToBaby error:', error);
-      return false;
-    }
-    return true;
-  }
-
-  // 抽選されたモンスターの情報で更新
+  const userStats: UserPlayStats = options?.userStats ?? { battleCount: 0, judgeCount: 0 };
+  const initialEvolutionId = determineInitialMonster(uri, userStats);
+  const initialMonsterId = toRegistryMonsterId(initialEvolutionId);
+  const entry = MONSTER_REGISTRY.find((m) => m.id === initialMonsterId);
+  const name = entry?.name ?? 'Partner';
+  const element = entry?.element ?? 'fire';
   const nextStage = EVOLUTION_STAGES.BABY;
-  const style: MonsterStyle = options?.style ?? RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
-
-  // モンスター画像URLを取得（baby ステージ）
-  // 実際の画像解決はクライアント側で monster_key から行う
-  const monsterImageUrl = getMonsterImageUrlFromKey(selectedMonster.id, 'baby');
-  const parsedSelected = parseMonsterId(selectedMonster.id);
-  const selectedType: MonsterType =
-    parsedSelected?.element === 'fire'
-      ? 'FIRE'
-      : parsedSelected?.element === 'water'
-        ? 'WATER'
-        : parsedSelected?.element === 'thunder'
-          ? 'THUNDER'
-          : parsedSelected?.element === 'dark' || parsedSelected?.element === 'shadow'
-            ? 'DARK'
-            : parsedSelected?.element === 'forest'
-              ? 'FOREST'
-              : parsedSelected?.element === 'light'
-                ? 'LIGHT'
-                : element;
+  const style: MonsterStyle = options?.style ?? 'COOL';
+  const type = elementToMonsterType(element);
+  const imageUrl = getMonsterImageUrlFromKey(initialMonsterId, 'baby');
 
   const updatePayload: Record<string, unknown> = {
     status: nextStage.status,
-    // Keep DB type aligned with selected monster key/asset.
-    type: selectedType,
-    image_url: monsterImageUrl,
+    type,
+    image_url: imageUrl,
     level: nextStage.defaultLevel,
-    name: selectedMonster.name, // モンスターデータベースの名前を使用
-    monster_key: selectedMonster.id, // モンスターキーを保存
+    name,
+    monster_key: initialMonsterId,
     style,
   };
   if (options?.isAncient === true) {
@@ -505,4 +377,74 @@ export async function imprintHatchToBaby(
     return false;
   }
   return true;
+}
+
+/**
+ * 写真から判定した属性を返す（UI表示用）。imprintHatchToBaby の前に呼んでよい。
+ */
+export function getDetectedAttributeFromPhoto(photoUri: string): MonsterAttribute {
+  return determineAttributeFromPhoto(photoUri);
+}
+
+export type EvolveWithPhotoResult = { success: boolean; message?: string };
+
+/**
+ * シーカーシステム: 写真起爆で進化を試行。属性一致時のみ成功し、BABY/HATCHED を ADULT に更新する。
+ */
+export async function evolveWithPhoto(monsterId: string, photoUri: string): Promise<EvolveWithPhotoResult> {
+  const uri = (photoUri ?? '').trim();
+  if (!uri) return { success: false, message: 'No photo.' };
+
+  const { data: existingMonster, error: fetchError } = await supabase
+    .from('monsters')
+    .select('monster_key, status')
+    .eq('id', monsterId)
+    .single();
+
+  if (fetchError || !existingMonster) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('evolveWithPhoto: failed to fetch monster', fetchError);
+    return { success: false, message: 'Monster not found.' };
+  }
+
+  const status = (existingMonster.status ?? '').toString();
+  if (status !== 'BABY' && status !== 'HATCHED') return { success: false, message: 'Invalid status.' };
+
+  const currentKey = (existingMonster.monster_key ?? '').trim() || monsterId;
+  const currentEvolutionId = currentKey.includes('_') && /^(n|r|sr|ur)_/i.test(currentKey)
+    ? fromRegistryMonsterId(currentKey)
+    : currentKey;
+  const result = attemptEvolution(currentEvolutionId, uri);
+  if (!result.success) {
+    return { success: false, message: result.message };
+  }
+  const nextMonsterId = toRegistryMonsterId(result.nextMonsterId!);
+
+  const entry = MONSTER_REGISTRY.find((m) => m.id === nextMonsterId);
+  const name = entry?.name ?? 'Elder Monster';
+  const element = entry?.element ?? 'fire';
+  const nextStage = EVOLUTION_STAGES.ADULT;
+  const imageUrl: string = getMonsterImageUrlFromKey(nextMonsterId, 'adult');
+  const type = elementToMonsterType(element);
+
+  const updatePayload: Record<string, unknown> = {
+    status: nextStage.status,
+    type,
+    image_url: imageUrl,
+    level: nextStage.defaultLevel,
+    name,
+    monster_key: nextMonsterId,
+    style: 'COOL',
+  };
+
+  const { error } = await supabase
+    .from('monsters')
+    .update(updatePayload)
+    .eq('id', monsterId)
+    .in('status', ['BABY', 'HATCHED']);
+
+  if (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('evolveWithPhoto error:', error);
+    return { success: false, message: error.message };
+  }
+  return { success: true };
 }

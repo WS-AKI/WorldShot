@@ -1,14 +1,16 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ADMIN_ADDRESS } from '@/constants/admin';
-import { DEMO_INITIAL_SKR, DEMO_WALLET_ADDRESS, IS_DEMO_MODE } from '@/src/config/gameConfig';
+import { DEMO_INITIAL_SKR, DEMO_WALLET_ADDRESS, IS_DEMO_MODE, INITIAL_SKR_GRANT_AMOUNT } from '@/src/config/gameConfig';
 import {
   connectWallet as mwaConnectWallet,
   getSolBalance,
   getSkrBalance,
 } from '@/lib/solana-mwa';
+import { getProfile, upsertProfile, incrementProfileSkr } from '@/lib/supabase-profiles';
 
 const WALLET_AUTH_STORAGE_KEY = '@worldshot_wallet_auth';
+const INITIAL_SKR_GRANT_FLAG_PREFIX = '@worldshot_initial_skr_granted_';
 
 type WalletContextType = {
   walletAddress: string | null;
@@ -26,6 +28,30 @@ type WalletContextType = {
 };
 
 const WalletContext = createContext<WalletContextType | null>(null);
+
+/**
+ * 初回ログイン時のみ 1000 SKR を付与。AsyncStorage で二重配布を防止。
+ * IS_DEMO_MODE の有無に関わらず実行し、残高 0 を防ぐ。
+ */
+async function tryInitialSkrGrant(
+  walletAddress: string,
+  setSkrBalance: (fn: (prev: number) => number) => void
+): Promise<void> {
+  const key = INITIAL_SKR_GRANT_FLAG_PREFIX + walletAddress;
+  try {
+    const already = await AsyncStorage.getItem(key);
+    if (already === '1') return;
+    const profile = await getProfile(walletAddress);
+    if (!profile) await upsertProfile({ wallet_address: walletAddress });
+    const ok = await incrementProfileSkr(walletAddress, INITIAL_SKR_GRANT_AMOUNT);
+    if (ok) {
+      setSkrBalance((prev) => prev + INITIAL_SKR_GRANT_AMOUNT);
+      await AsyncStorage.setItem(key, '1');
+    }
+  } catch (e) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[WalletContext] tryInitialSkrGrant failed:', e);
+  }
+}
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
@@ -56,6 +82,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (IS_DEMO_MODE) {
         setWalletAddress(DEMO_WALLET_ADDRESS);
         setSkrBalance(DEMO_INITIAL_SKR);
+        void tryInitialSkrGrant(DEMO_WALLET_ADDRESS, setSkrBalance);
         return { ok: true };
       }
       const tokenToUse = explicitAuthToken ?? (await AsyncStorage.getItem(WALLET_AUTH_STORAGE_KEY).catch(() => null)) ?? undefined;
@@ -75,6 +102,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         } catch (e) {
           if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn('[WalletContext] initial balance fetch failed:', e);
         }
+        void tryInitialSkrGrant(result.address, setSkrBalance);
         return { ok: true };
       }
       return {

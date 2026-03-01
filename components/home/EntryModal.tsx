@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
+import { SafeImage } from '@/components/ui/SafeImage';
 import { COLORS, Spacing } from '@/constants/design';
 
 type Props = {
@@ -51,7 +52,7 @@ export function EntryModal({
           <Text style={styles.subtitle}>{selectedModeName}</Text>
           <View style={styles.previewBox}>
             {myPhotoUri ? (
-              <Image source={{ uri: myPhotoUri }} style={styles.previewImage} resizeMode="cover" />
+              <SafeImage source={{ uri: myPhotoUri }} style={styles.previewImage} resizeMode="cover" />
             ) : (
               <Text style={styles.previewPlaceholder}>{labels.selectPhoto}</Text>
             )}

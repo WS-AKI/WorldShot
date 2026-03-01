@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
+import { SafeImage } from '@/components/ui/SafeImage';
 import { COLORS, Spacing } from '@/constants/design';
 import { getMyMonsters } from '@/lib/supabase-monsters';
 import { getMonsterImage, getDefaultEggUri } from '@/src/utils/monsterAssets';
@@ -122,7 +123,7 @@ export function GachaModal({
               <Text style={styles.title}>{labels.title}</Text>
               <Text style={styles.subtitle}>{labels.subtitle}</Text>
               <View style={styles.eggWrapper}>
-                <Image
+                <SafeImage
                   source={getMonsterImage({ stage: 'EGG', rarity: 'COMMON' })}
                   style={styles.eggImage}
                   resizeMode="contain"
@@ -153,7 +154,7 @@ export function GachaModal({
             <>
               <Text style={styles.resultTitle}>{labels.resultTitle}</Text>
               <View style={styles.resultImageWrap}>
-                <Image
+                <SafeImage
                   source={getMonsterImage({
                     stage: (resultMonster?.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT',
                     type: resultMonster?.type,

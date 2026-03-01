@@ -42,6 +42,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 
 import { COLORS, Spacing, Radius } from '../../constants/design';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
+import { SafeImage } from '@/components/ui/SafeImage';
 import { PressableScale } from '../../components/PressableScale';
 import { ConcentricCircleLogo } from '@/components/ConcentricCircleLogo';
 import { Screen } from '../../components/ui/Screen';
@@ -993,7 +994,7 @@ export default function App() {
             </View>
             <View style={styles.partnerBody}>
               <View style={styles.partnerImageContainer}>
-                <Image
+                <SafeImage
                   source={getMonsterImage({
                     stage: (partner.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT',
                     type: partner.type,

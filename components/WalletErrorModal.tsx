@@ -143,6 +143,9 @@ const styles = StyleSheet.create({
     minWidth: 120,
     minHeight: MIN_TAP_SIZE,
   },
+  spacer: {
+    width: Spacing.md,
+  },
   closeBtn: {
     minWidth: 100,
     minHeight: MIN_TAP_SIZE,

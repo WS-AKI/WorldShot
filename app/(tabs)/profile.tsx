@@ -19,6 +19,7 @@ import { useSolanaNetwork } from '../../contexts/solana-network-context';
 import { useLocale, type LocaleCode } from '../../contexts/locale-context';
 import { requestAirdrop } from '../../lib/solana-mwa';
 import { GAME_RULES } from '@/src/constants/GameRules';
+import { INITIAL_SKR_GRANT_AMOUNT } from '@/src/config/gameConfig';
 import {
   getProfile,
   getTeam,
@@ -587,6 +588,22 @@ export default function ProfileScreen() {
                 <Text style={styles.walletActionText}>{t('profile.withdraw')}</Text>
               </TouchableOpacity>
             </View>
+            <TouchableOpacity
+              style={styles.demoChargeBtn}
+              onPress={async () => {
+                if (!walletAddress?.trim()) return;
+                const ok = await incrementProfileSkr(walletAddress, INITIAL_SKR_GRANT_AMOUNT);
+                if (ok) {
+                  setSkrBalance((p: number) => p + INITIAL_SKR_GRANT_AMOUNT);
+                  toast.show(t('profile.demoChargeSuccess', { amount: String(INITIAL_SKR_GRANT_AMOUNT) }), { title: t('profile.demoChargeTitle') });
+                } else {
+                  toast.show(t('profile.demoChargeFailed'), { title: t('common.error') });
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.demoChargeBtnText}>{t('profile.demoChargeCta', { amount: String(INITIAL_SKR_GRANT_AMOUNT) })}</Text>
+            </TouchableOpacity>
           </GlassCard>
         </View>
 
@@ -1303,6 +1320,17 @@ const styles = StyleSheet.create({
   },
   walletActionIcon: { fontSize: 16 },
   walletActionText: { color: COLORS.primary, fontWeight: '600', fontSize: 13 },
+  demoChargeBtn: {
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0, 243, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 243, 255, 0.35)',
+    alignItems: 'center',
+  },
+  demoChargeBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
   historyModalContent: { backgroundColor: COLORS.cardBg, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: COLORS.border, maxHeight: '80%' },
   historyList: { marginTop: 12, maxHeight: 300 },
   historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: COLORS.border },

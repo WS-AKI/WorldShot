@@ -4,13 +4,18 @@
   "version": "1.0.0",
   "scripts": {
     "start": "expo start --port 8081",
+    "start:dev-client": "expo start --dev-client --port 8081",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
+    "android:device": "expo run:android --device",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "test:ci": "jest --ci --coverage --maxWorkers=2"
+    "test:ci": "jest --ci --coverage --maxWorkers=2",
+    "prepare": "husky",
+    "process-monsters": "node scripts/process-monsters.js",
+    "compress-effect-videos": "node scripts/compress-effect-videos.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -64,6 +69,7 @@
     "url": "^0.11.4"
   },
   "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@react-native-community/cli": "^20.1.1",
     "@testing-library/react-native": "^12.9.0",
     "@types/jest": "^29.5.14",
@@ -72,9 +78,15 @@
     "eas-cli": "^16.32.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "husky": "^9.1.7",
     "jest": "^29.7.0",
     "jest-expo": "~52.0.3",
+    "lint-staged": "^15.4.3",
+    "sharp": "^0.33.5",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "lint-staged": {
+    "assets/images/monsters/monsters_final/*.{jpg,jpeg,png}": "node scripts/process-monsters.js"
+  }
 }

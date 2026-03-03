@@ -1,0 +1,47 @@
+/**
+ * モンスター画像レジストリ（自動生成）
+ * scripts/process-monsters.js により、assets/images/monsters/monsters_final/*.webp から生成されます。
+ * 手で編集しないでください。
+ */
+
+export const REGISTRY: Record<string, number> = {
+  dark_01_n: require('../../assets/images/monsters/monsters_final/dark_01_n.webp'),
+  dark_01_r: require('../../assets/images/monsters/monsters_final/dark_01_r.webp'),
+  dark_01_sr: require('../../assets/images/monsters/monsters_final/dark_01_sr.webp'),
+  dark_01_ur: require('../../assets/images/monsters/monsters_final/dark_01_ur.webp'),
+  earth_01_n: require('../../assets/images/monsters/monsters_final/earth_01_n.webp'),
+  earth_01_r: require('../../assets/images/monsters/monsters_final/earth_01_r.webp'),
+  earth_01_sr: require('../../assets/images/monsters/monsters_final/earth_01_sr.webp'),
+  earth_01_ur: require('../../assets/images/monsters/monsters_final/earth_01_ur.webp'),
+  earth_02_n: require('../../assets/images/monsters/monsters_final/earth_02_n.webp'),
+  earth_02_r: require('../../assets/images/monsters/monsters_final/earth_02_r.webp'),
+  earth_02_sr: require('../../assets/images/monsters/monsters_final/earth_02_sr.webp'),
+  earth_02_ur: require('../../assets/images/monsters/monsters_final/earth_02_ur.webp'),
+  fire_01_n: require('../../assets/images/monsters/monsters_final/fire_01_n.webp'),
+  fire_01_r: require('../../assets/images/monsters/monsters_final/fire_01_r.webp'),
+  fire_01_ur: require('../../assets/images/monsters/monsters_final/fire_01_ur.webp'),
+  fire_02_n: require('../../assets/images/monsters/monsters_final/fire_02_n.webp'),
+  fire_02_r: require('../../assets/images/monsters/monsters_final/fire_02_r.webp'),
+  fire_02_sr: require('../../assets/images/monsters/monsters_final/fire_02_sr.webp'),
+  fire_02_ur: require('../../assets/images/monsters/monsters_final/fire_02_ur.webp'),
+  light_01_n: require('../../assets/images/monsters/monsters_final/light_01_n.webp'),
+  light_01_r: require('../../assets/images/monsters/monsters_final/light_01_r.webp'),
+  light_01_sr: require('../../assets/images/monsters/monsters_final/light_01_sr.webp'),
+  light_01_ur: require('../../assets/images/monsters/monsters_final/light_01_ur.webp'),
+  light_02_n: require('../../assets/images/monsters/monsters_final/light_02_n.webp'),
+  light_02_r: require('../../assets/images/monsters/monsters_final/light_02_r.webp'),
+  light_02_sr: require('../../assets/images/monsters/monsters_final/light_02_sr.webp'),
+  light_02_ur: require('../../assets/images/monsters/monsters_final/light_02_ur.webp'),
+  water_01_n: require('../../assets/images/monsters/monsters_final/water_01_n.webp'),
+  water_01_r: require('../../assets/images/monsters/monsters_final/water_01_r.webp'),
+  water_01_sr: require('../../assets/images/monsters/monsters_final/water_01_sr.webp'),
+  water_01_ur: require('../../assets/images/monsters/monsters_final/water_01_ur.webp'),
+  water_02_n: require('../../assets/images/monsters/monsters_final/water_02_n.webp'),
+  water_02_r: require('../../assets/images/monsters/monsters_final/water_02_r.webp'),
+  water_02_sr: require('../../assets/images/monsters/monsters_final/water_02_sr.webp'),
+  water_02_ur: require('../../assets/images/monsters/monsters_final/water_02_ur.webp'),
+  water_03_n: require('../../assets/images/monsters/monsters_final/water_03_n.webp'),
+  water_03_r: require('../../assets/images/monsters/monsters_final/water_03_r.webp'),
+  water_03_st: require('../../assets/images/monsters/monsters_final/water_03_st.webp'),
+  water_03_ur: require('../../assets/images/monsters/monsters_final/water_03_ur.webp'),
+};

@@ -124,9 +124,37 @@ Admin タブを表示するには、**Admin として使う Devnet ウォレッ�
 
 WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** を使用します。**Expo Go では動きません**。Saga/Seeker 実機で Phantom 等と連携するには **Development Build** が必要です。
 
-1. `npx eas build --profile development --platform android` で APK をビルド
-2. 生成された APK を端末にインストール
-3. `npx expo start --dev-client` で開発サーバーに接続して起動
+1. **USB で Seeker を接続して実機でビルド・起動する場合**  
+   - **端末の USB デバッグを有効にする**（設定 → 開発者向けオプション → USB デバッグ）  
+   - `adb devices` で端末が認識されているか確認（例: `SM02G4061953471	device`）  
+   - **ターミナルで対話的に**次のいずれかを実行（端末選択のプロンプトが出たら接続中の実機を選ぶ）:
+     - `npm run android:device`
+     - `npx expo run:android --device`
+   - 端末を1台だけ接続している場合は、シリアルを指定して非対話で実行することもできる:
+     - `ANDROID_SERIAL=<adb devices で表示されたID> npx expo run:android`
+   - 初回ビルドは 10〜20 分かかることがあります。2回目以降はキャッシュで短くなります。  
+   - **アプリが起動しない・白画面・「応答なし」になる場合**（重要）  
+     Development Build は **Metro（開発サーバー）に接続しないとアプリが動きません**。次の順で実行してください。  
+     1. **ターミナル1**: Metro を起動  
+        ```bash
+        cd /Users/jirapornkahaloon/WorldShot
+        npm run start:dev-client
+        ```
+        （または `npx expo start --dev-client --port 8081`）  
+     2. **ターミナル2**: USB で接続した実機から Metro に届くようにポート転送  
+        ```bash
+        adb reverse tcp:8081 tcp:8081
+        ```
+     3. **実機で WorldShot アプリを開く**  
+     4. ログはターミナル1（Metro）に表示されます。  
+     - シーカーと Mac が同じ Wi‑Fi の場合は、Metro が表示する `exp://192.168.x.x:8081` を実機の Expo Dev Client で入力して接続することもできます。USB だけなら `adb reverse` が確実です。
+
+   - デバッグするときは、別ターミナルで `npx expo start --dev-client` を実行してからアプリを開く（ログは Metro のターミナルに表示される）
+
+2. **EAS で APK だけ作る場合**  
+   - `npx eas build --profile development --platform android` で APK をビルド  
+   - 生成された APK を端末にインストール  
+   - `npx expo start --dev-client` で開発サーバーに接続して起動
 
 `eas.json` の `development` プロファイルで `developmentClient: true` が設定済みです。Seeker Coin (SKR) のオンチェーン残高を表示するには `lib/solana-mwa.ts` の `SKR_MINT_DEVNET` を実際の SKR トークン Mint アドレスに差し替えてください。
 

@@ -30,6 +30,9 @@ yarn-error.*
 .DS_Store
 *.pem
 
+# モンスター webp からエクスポートした PNG（編集用・アプリは参照しない）
+monsters_export_png/
+
 # local env files（APIキー・秘密鍵は .env に書く）
 .env
 .env*.local

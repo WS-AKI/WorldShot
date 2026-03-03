@@ -10,6 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSystemSettings } from '@/contexts/system-settings-context';
 import { useWallet } from '@/contexts/wallet-context';
@@ -37,6 +38,7 @@ const COLORS = {
 };
 
 export default function AdminScreen() {
+  const router = useRouter();
   const { t } = useLocale();
   const toast = useToast();
   const { loading: settingsLoading } = useSystemSettings();
@@ -357,6 +359,17 @@ export default function AdminScreen() {
         )}
 
         <View style={styles.section}>
+          <Text style={styles.sectionTitle}>演出テスト</Text>
+          <TouchableOpacity
+            style={styles.cutsceneTestBtn}
+            onPress={() => router.push('/cutscene-test')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.cutsceneTestBtnText}>演出テスト画面を開く</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('admin.withdrawTitle')}</Text>
           <TouchableOpacity
             style={styles.withdrawBtn}
@@ -502,4 +515,13 @@ const styles = StyleSheet.create({
   debugForceLoseBtn: { backgroundColor: 'rgba(100,100,100,0.4)', borderColor: COLORS.secondary, borderWidth: 1, paddingVertical: 14 },
   debugForceLoseBtnText: { color: COLORS.secondary, fontWeight: 'bold', fontSize: 14 },
   debugBtnDisabled: { opacity: 0.6 },
+  cutsceneTestBtn: {
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  cutsceneTestBtnText: { color: COLORS.primary, fontWeight: 'bold', fontSize: 14 },
 });

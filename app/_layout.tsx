@@ -53,6 +53,10 @@ function AppContent() {
             title: 'Modal',
           }}
         />
+        <Stack.Screen
+          name="cutscene-test"
+          options={{ title: '演出テスト' }}
+        />
       </Stack>
       <StatusBar style="light" />
     </View>

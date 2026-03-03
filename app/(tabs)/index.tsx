@@ -29,7 +29,7 @@ import {
   BOT_OPPONENT_PHOTO_URL,
 } from '../../lib/supabase-battles';
 import { getMonthlyTheme } from '../../lib/supabase-themes';
-import { getProfile } from '../../lib/supabase-profiles';
+import { getProfile, incrementProfileSkr } from '../../lib/supabase-profiles';
 import { getMyMonsters, type MonsterRow } from '../../lib/supabase-monsters';
 import { getMonsterImage } from '../../src/utils/monsterAssets';
 import { IS_DEMO_MODE } from '../../src/config/gameConfig';
@@ -42,6 +42,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 
 import { COLORS, Spacing, Radius } from '../../constants/design';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
+import { SafeImage } from '@/components/ui/SafeImage';
 import { PressableScale } from '../../components/PressableScale';
 import { ConcentricCircleLogo } from '@/components/ConcentricCircleLogo';
 import { Screen } from '../../components/ui/Screen';
@@ -283,6 +284,8 @@ export default function App() {
   const [opponentPhotoUrl, setOpponentPhotoUrl] = useState<string | null>(null);
   const [isRealMatch, setIsRealMatch] = useState<boolean>(false);
   const finishBattleCalledRef = useRef(false);
+  /** 撮影者への報酬SKRを profiles に永続化したバトルID（二重付与防止） */
+  const prizeCreditedForBattleIdRef = useRef<string | null>(null);
   const pollFailCountRef = useRef(0);
   const POLL_FAIL_THRESHOLD = 5;
 
@@ -346,6 +349,10 @@ export default function App() {
             const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
 
+            if (!practiceMode && walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+              const ok = await incrementProfileSkr(walletAddress, prize);
+              if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+            }
             if (didWin) {
               setSkrBalance((p: number) => p + prize);
               setMyStats((prev) => ({
@@ -395,6 +402,10 @@ export default function App() {
             const prize = Math.round((isWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
 
+            if (!practiceMode && walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+              const ok = await incrementProfileSkr(walletAddress, prize);
+              if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+            }
             if (isWin) {
               setSkrBalance((p: number) => p + prize);
               setMyStats((prev) => ({
@@ -443,7 +454,7 @@ export default function App() {
       if (Math.random() > 0.5) setOppVotes((p) => p + 1);
     }, 800);
     return () => clearInterval(interval);
-  }, [inMatch, currentBattleId, practiceMode, toast, t, resetBattleUiState]);
+  }, [inMatch, currentBattleId, practiceMode, walletAddress, toast, t, resetBattleUiState]);
 
   // リアルバトル用: タイムアウト（約15秒）で強制的に結果を確定
   useEffect(() => {
@@ -491,6 +502,10 @@ export default function App() {
         const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
         setResultPrizeSkr(prize);
 
+        if (walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+          const ok = await incrementProfileSkr(walletAddress, prize);
+          if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+        }
         if (didWin) {
           setSkrBalance((p: number) => p + prize);
           setMyStats((prev) => ({
@@ -526,7 +541,7 @@ export default function App() {
     }, TIMEOUT_MS);
 
     return () => clearTimeout(timeoutId);
-  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, toast, t, setSkrBalance, setMyStats, resetBattleUiState]);
+  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, walletAddress, toast, t, setSkrBalance, setMyStats, resetBattleUiState]);
 
   // 練習モードで 15 点に達したら結果表示
   useEffect(() => {
@@ -788,6 +803,7 @@ export default function App() {
     finishBattleCalledRef.current = true;
 
     const isWin = myVotes >= oppVotes;
+    const battleId = currentBattleId;
 
     const baseWin = 900;
     const baseLose = 100;
@@ -796,9 +812,9 @@ export default function App() {
       : 1;
     const prizeSkr = isWin && !practiceMode ? Math.round(baseWin * multiplier) : isWin && practiceMode ? 0 : baseLose;
 
-    if (currentBattleId && !practiceMode) {
+    if (battleId && !practiceMode) {
       await updateBattleResult({
-        battle_id: currentBattleId,
+        battle_id: battleId,
         result: isWin ? 'WIN' : 'LOSE',
         my_votes: myVotes,
         opp_votes: oppVotes,
@@ -807,6 +823,10 @@ export default function App() {
     }
     setInMatch(false);
 
+    if (!practiceMode && walletAddress && prizeSkr > 0 && battleId && prizeCreditedForBattleIdRef.current !== battleId) {
+      const ok = await incrementProfileSkr(walletAddress, prizeSkr);
+      if (ok) prizeCreditedForBattleIdRef.current = battleId;
+    }
     if (isWin && !practiceMode) {
       setSkrBalance((p: number) => p + prizeSkr);
       setMyStats(prev => ({
@@ -847,7 +867,7 @@ export default function App() {
     useCallback(() => {
       if (!currentBattleId || !inMatch) return;
       getBattleStatus(currentBattleId)
-        .then((b) => {
+        .then(async (b) => {
           if (b?.status !== 'completed' || b.result == null) return;
           setMyVotes(b.my_votes);
           setOppVotes(b.opp_votes);
@@ -864,6 +884,10 @@ export default function App() {
           const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
           setResultPrizeSkr(prize);
           resetBattleUiState();
+          if (walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+            const ok = await incrementProfileSkr(walletAddress, prize);
+            if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+          }
           if (didWin) {
             setSkrBalance((p: number) => p + prize);
             setMyStats((prev) => ({
@@ -889,7 +913,7 @@ export default function App() {
           finishBattleCalledRef.current = true;
         })
         .catch(() => {});
-  }, [currentBattleId, inMatch, resetBattleUiState])
+  }, [currentBattleId, inMatch, resetBattleUiState, walletAddress])
   );
 
   const renderHome = () => (
@@ -987,7 +1011,7 @@ export default function App() {
             </View>
             <View style={styles.partnerBody}>
               <View style={styles.partnerImageContainer}>
-                <Image
+                <SafeImage
                   source={getMonsterImage({
                     stage: (partner.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT',
                     type: partner.type,

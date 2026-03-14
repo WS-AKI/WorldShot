@@ -3,6 +3,7 @@
  */
 import { IS_DEMO_MODE } from '../src/config/gameConfig';
 import { supabase } from './supabase';
+import { incrementProfileSkr } from './supabase-profiles';
 
 export type BattleMode = 'STREET' | 'GALLERY' | 'WORLD';
 
@@ -782,6 +783,37 @@ export async function getBattleStatus(battleId: string): Promise<{
     my_votes: (data as { my_votes: number }).my_votes ?? 0,
     opp_votes: (data as { opp_votes: number }).opp_votes ?? 0,
   };
+}
+
+/**
+ * バトル終了時に、勝ち側へ投票したジャッジ全員へ追加 +4 SKR を支払う。
+ * ジャッジ報酬: 投票成功時に即時 +1 SKR（judge.tsx 側）、バトル確定後に勝ち投票者へ +4 SKR（本関数）。
+ * @param battleId 対象バトルの ID
+ * @param winningSide バトル勝者の写真側（'A' = creator, 'B' = opponent）
+ */
+export async function payBonusToWinningJudges(
+  battleId: string,
+  winningSide: 'A' | 'B'
+): Promise<void> {
+  if (!battleId?.trim() || IS_DEMO_MODE) return;
+
+  const { data, error } = await supabase
+    .from('votes')
+    .select('voter_address')
+    .eq('battle_id', battleId)
+    .eq('choice', winningSide);
+
+  if (error || !data) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('payBonusToWinningJudges fetch error:', error);
+    return;
+  }
+
+  const JUDGE_WIN_BONUS = 4;
+  await Promise.allSettled(
+    (data as { voter_address: string }[]).map((row) =>
+      incrementProfileSkr(row.voter_address, JUDGE_WIN_BONUS)
+    )
+  );
 }
 
 /**

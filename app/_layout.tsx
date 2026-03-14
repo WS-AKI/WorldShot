@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { BgmProvider } from '@/contexts/bgm-context';
 import { PrizeHistoryProvider } from '@/contexts/prize-history-context';
 import { WalletProvider, useWallet } from '@/contexts/wallet-context';
 import { PartnerProvider } from '@/contexts/partner-context';
@@ -53,6 +54,10 @@ function AppContent() {
             title: 'Modal',
           }}
         />
+        <Stack.Screen
+          name="cutscene-test"
+          options={{ title: '演出テスト' }}
+        />
       </Stack>
       <StatusBar style="light" />
     </View>
@@ -71,6 +76,7 @@ export default function RootLayout() {
               <LocaleProvider>
                 <NetworkProvider>
                   <AppBootstrap>
+                  <BgmProvider>
                   <ToastProvider>
                     <SystemSettingsProvider>
                       <PrizeHistoryProvider>
@@ -80,6 +86,7 @@ export default function RootLayout() {
                       </PrizeHistoryProvider>
                     </SystemSettingsProvider>
                   </ToastProvider>
+                  </BgmProvider>
                 </AppBootstrap>
                 </NetworkProvider>
               </LocaleProvider>

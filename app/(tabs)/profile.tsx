@@ -42,6 +42,8 @@ import {
 import { refundSOL, solToLamports } from '../../lib/refund-sol';
 import { isRefundFailure } from '../../lib/refund-types';
 import { OPERATOR_WALLET_ADDRESS } from '../../constants/admin';
+import { PRIVACY_POLICY_URL, TERMS_URL } from '../../constants/legal';
+import { ExternalLink } from '../../components/external-link';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
 import { useWalletErrorModal } from '../../hooks/useWalletErrorModal';
 import type { WalletErrorKind } from '../../components/WalletErrorModal';
@@ -84,17 +86,8 @@ function shortenAddress(addr: string | null): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
-// Sample transaction history for UI
-/** Sample history entries for UI; future: replace with real transaction API */
-const SAMPLE_TX_HISTORY = [
-  { id: '1', date: '2026-01-31', action: 'Judge Reward', amount: '+1 SKR' },
-  { id: '2', date: '2026-01-30', action: 'Battle Win', amount: '+700 SKR' },
-  { id: '3', date: '2026-01-30', action: 'Judge Reward', amount: '+1 SKR' },
-  { id: '4', date: '2026-01-29', action: 'Battle Entry', amount: '-500 SKR' },
-  { id: '5', date: '2026-01-29', action: 'Judge Reward', amount: '+1 SKR' },
-  { id: '6', date: '2026-01-28', action: 'Battle Win', amount: '+3500 SKR' },
-  { id: '7', date: '2026-01-28', action: 'Battle Salvage', amount: '+100 SKR' },
-];
+// TODO: 本番では Supabase / オンチェーン履歴 API から実データを取得し txHistory 状態に格納すること
+const TX_HISTORY: { id: string; date: string; action: string; amount: string }[] = [];
 
 const LOCALE_OPTIONS: { code: LocaleCode; labelKey: string }[] = [
   { code: 'en', labelKey: 'settings.english' },
@@ -568,6 +561,7 @@ export default function ProfileScreen() {
               {shortenAddress(walletAddress)}
             </Text>
             <Text style={styles.skrBalance}>🪙 {skrBalance} SKR</Text>
+            <Text style={styles.skrInAppDisclaimer}>{t('profile.skrInAppOnly')}</Text>
             <View style={styles.walletActionsRow}>
               <TouchableOpacity
                 style={styles.walletActionBtn}
@@ -638,6 +632,18 @@ export default function ProfileScreen() {
             <Text style={styles.helpFeedbackTitle}>{t('profile.helpFeedback')}</Text>
             <Text style={styles.helpFeedbackSub}>{t('profile.helpFeedbackSub')}</Text>
           </TouchableOpacity>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('legal.privacyPolicy')}</Text>
+          <View style={styles.legalLinksRow}>
+            <ExternalLink href={PRIVACY_POLICY_URL} style={styles.legalLink}>
+              <Text style={styles.legalLinkText}>{t('legal.privacyPolicy')}</Text>
+            </ExternalLink>
+            <ExternalLink href={TERMS_URL} style={styles.legalLink}>
+              <Text style={styles.legalLinkText}>{t('legal.termsOfService')}</Text>
+            </ExternalLink>
+          </View>
         </View>
 
         {searchingBattles.length > 0 && (
@@ -898,22 +904,28 @@ export default function ProfileScreen() {
             <Text style={styles.modalTitle}>{t('profile.transactionHistory')}</Text>
             <Text style={styles.modalSubtitle}>{t('profile.skrHistory')}</Text>
             <ScrollView style={styles.historyList}>
-              {SAMPLE_TX_HISTORY.map((tx) => (
-                <View key={tx.id} style={styles.historyRow}>
-                  <View style={styles.historyLeft}>
-                    <Text style={styles.historyAction}>{tx.action}</Text>
-                    <Text style={styles.historyDate}>{tx.date}</Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.historyAmount,
-                      tx.amount.startsWith('+') ? styles.historyPlus : styles.historyMinus,
-                    ]}
-                  >
-                    {tx.amount}
-                  </Text>
+              {TX_HISTORY.length === 0 ? (
+                <View style={styles.historyEmpty}>
+                  <Text style={styles.historyEmptyText}>{t('profile.noTransactionsYet')}</Text>
                 </View>
-              ))}
+              ) : (
+                TX_HISTORY.map((tx) => (
+                  <View key={tx.id} style={styles.historyRow}>
+                    <View style={styles.historyLeft}>
+                      <Text style={styles.historyAction}>{tx.action}</Text>
+                      <Text style={styles.historyDate}>{tx.date}</Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.historyAmount,
+                        tx.amount.startsWith('+') ? styles.historyPlus : styles.historyMinus,
+                      ]}
+                    >
+                      {tx.amount}
+                    </Text>
+                  </View>
+                ))
+              )}
             </ScrollView>
             <TouchableOpacity
               style={styles.modalCloseBtn}
@@ -1142,6 +1154,12 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
   },
+  skrInAppDisclaimer: {
+    color: COLORS.textDim,
+    fontSize: 11,
+    marginTop: 6,
+    marginBottom: 4,
+  },
   winRateCard: {
     backgroundColor: COLORS.cardBg,
     padding: 16,
@@ -1192,6 +1210,9 @@ const styles = StyleSheet.create({
   },
   helpFeedbackTitle: { color: COLORS.primary, fontSize: 15, fontWeight: '900' },
   helpFeedbackSub: { color: COLORS.textDim, fontSize: 12, marginTop: 6 },
+  legalLinksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },
+  legalLink: { paddingVertical: 4 },
+  legalLinkText: { color: COLORS.primary, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
   searchingHint: { color: COLORS.textDim, fontSize: 11, marginBottom: 10 },
   searchingBattleRow: {
     backgroundColor: COLORS.cardBg,
@@ -1333,6 +1354,8 @@ const styles = StyleSheet.create({
   demoChargeBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
   historyModalContent: { backgroundColor: COLORS.cardBg, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: COLORS.border, maxHeight: '80%' },
   historyList: { marginTop: 12, maxHeight: 300 },
+  historyEmpty: { paddingVertical: 32, alignItems: 'center', justifyContent: 'center' },
+  historyEmptyText: { color: COLORS.textDim, fontSize: 14 },
   historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderColor: COLORS.border },
   historyLeft: { flex: 1 },
   historyAction: { color: COLORS.text, fontSize: 14, fontWeight: 'bold' },

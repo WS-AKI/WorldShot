@@ -32,6 +32,7 @@ export const MONSTER_TYPES: Record<string, { element: string; species: string }>
   EGG: { element: 'Egg', species: 'Egg' },
   FIRE: { element: 'Fire', species: 'Dragon' },
   WATER: { element: 'Water', species: 'Serpent' },
+  EARTH: { element: 'Earth', species: 'Beast' },
   FOREST: { element: 'Forest', species: 'Beast' },
   SHADOW: { element: 'Shadow', species: 'Phantom' },
   LIGHT: { element: 'Light', species: 'Phoenix' },

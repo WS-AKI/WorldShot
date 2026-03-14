@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WorldShot — Photo Battle on Solana</title>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --border: rgba(0, 243, 255, 0.25);
+      --primary: #00f3ff;
+      --secondary: #ff0055;
+      --text: #e8e8ec;
+      --dim: #8888a0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      text-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+      margin-bottom: 0.5rem;
+    }
+    .tagline { color: var(--dim); font-size: 0.95rem; margin-bottom: 2rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .card h2 { font-size: 1rem; color: var(--primary); margin-bottom: 0.75rem; font-weight: 700; }
+    .card p { font-size: 0.95rem; color: var(--text); }
+    .links { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 1rem; }
+    .links a {
+      display: inline-block;
+      padding: 0.6rem 1.2rem;
+      background: transparent;
+      color: var(--primary);
+      border: 1px solid var(--primary);
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: background 0.2s, color 0.2s;
+    }
+    .links a:hover { background: var(--primary); color: var(--bg); }
+    .links a.secondary { border-color: var(--secondary); color: var(--secondary); }
+    .links a.secondary:hover { background: var(--secondary); color: #fff; }
+    footer { margin-top: 2.5rem; font-size: 0.8rem; color: var(--dim); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>WorldShot</h1>
+    <p class="tagline">Capture. Battle. Evolve. Earn on Solana.</p>
+
+    <div class="card">
+      <h2>What is WorldShot?</h2>
+      <p>WorldShot is a Solana Mobile dApp where you enter photo battles with SOL or Seeker Coin (SKR). Community judges vote to decide the winner—you can battle with your photos and earn SKR by voting in the Judge tab. Summon and evolve monsters, climb the ranks, and enjoy a hybrid on-chain/off-chain experience built for Saga and Seeker.</p>
+    </div>
+
+    <div class="card">
+      <h2>Legal &amp; Policies</h2>
+      <p>By using the app you agree to our Terms of Service and Privacy Policy. Please read them before connecting your wallet or submitting content.</p>
+      <div class="links">
+        <a href="terms.html">Terms of Service</a>
+        <a href="privacy.html" class="secondary">Privacy Policy</a>
+      </div>
+    </div>
+
+    <footer>
+      WorldShot — Solana Mobile dApp. This site is hosted for app information and legal documents only.
+    </footer>
+  </div>
+</body>
+</html>

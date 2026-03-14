@@ -382,28 +382,58 @@ export async function incrementProfileTeamContribution(
   return true;
 }
 
-/** ジャッジ用: スタミナを1消費。0の場合は消費せず false */
+const STAMINA_MAX = 25;
+const STAMINA_RECOVERY_INTERVAL_MS = 10 * 60 * 1000; // 10分で1回復
+
+/**
+ * DB 上のスタミナ値と stamina_updated_at を読み取り、
+ * 経過時間に応じた自動回復分を加算して返す。
+ * 回復があった場合は DB も更新する。
+ */
+export async function getRecoveredStamina(wallet_address: string): Promise<number> {
+  const addr = wallet_address?.trim();
+  if (!addr) return STAMINA_MAX;
+
+  const { data: row, error } = await supabase
+    .from('profiles')
+    .select('stamina, stamina_updated_at')
+    .eq('wallet_address', addr)
+    .maybeSingle();
+
+  if (error || !row) return STAMINA_MAX;
+
+  const raw = row as { stamina?: number; stamina_updated_at?: string | null };
+  const dbStamina = typeof raw.stamina === 'number' ? raw.stamina : STAMINA_MAX;
+  if (dbStamina >= STAMINA_MAX) return STAMINA_MAX;
+
+  const updatedAt = raw.stamina_updated_at ? new Date(raw.stamina_updated_at).getTime() : Date.now();
+  const elapsedMs = Math.max(0, Date.now() - updatedAt);
+  const recovered = Math.floor(elapsedMs / STAMINA_RECOVERY_INTERVAL_MS);
+
+  if (recovered <= 0) return dbStamina;
+
+  const newStamina = Math.min(STAMINA_MAX, dbStamina + recovered);
+  if (newStamina !== dbStamina) {
+    await supabase
+      .from('profiles')
+      .update({ stamina: newStamina, stamina_updated_at: new Date().toISOString() })
+      .eq('wallet_address', addr);
+  }
+  return newStamina;
+}
+
+/** ジャッジ用: スタミナを1消費（時間経過回復を先に適用）。0の場合は消費せず false */
 export async function consumeStamina(wallet_address: string): Promise<{ ok: boolean; remaining: number }> {
   const addr = wallet_address?.trim();
   if (!addr) return { ok: false, remaining: 0 };
 
-  const { data: row, error: fetchError } = await supabase
-    .from('profiles')
-    .select('stamina')
-    .eq('wallet_address', addr)
-    .maybeSingle();
-
-  if (fetchError) {
-    if (typeof __DEV__ !== 'undefined' && __DEV__) console.error('consumeStamina fetch error:', fetchError);
-    return { ok: false, remaining: 0 };
-  }
-  const current = typeof (row as { stamina?: number } | null)?.stamina === 'number' ? (row as { stamina: number }).stamina : 25;
+  const current = await getRecoveredStamina(addr);
   if (current <= 0) return { ok: false, remaining: 0 };
 
   const remaining = current - 1;
   const { error: updateError } = await supabase
     .from('profiles')
-    .update({ stamina: remaining })
+    .update({ stamina: remaining, stamina_updated_at: new Date().toISOString() })
     .eq('wallet_address', addr);
 
   if (updateError) {
@@ -413,7 +443,6 @@ export async function consumeStamina(wallet_address: string): Promise<{ ok: bool
   return { ok: true, remaining };
 }
 
-const STAMINA_MAX = 25;
 const DAILY_BONUS_STAMINA = 25;
 const DAILY_BONUS_EVOLUTION_REDUCTION_MINUTES = 30;
 
@@ -444,6 +473,7 @@ export async function claimDailyBonus(wallet_address: string): Promise<{
     .from('profiles')
     .update({
       stamina: DAILY_BONUS_STAMINA,
+      stamina_updated_at: new Date().toISOString(),
       last_daily_bonus_claimed_at: today,
     })
     .eq('wallet_address', addr);

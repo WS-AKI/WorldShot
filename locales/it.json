@@ -129,7 +129,8 @@
     "goodTaste": "Buon gusto!",
     "skrDemo": "+1 SKR (Demo)",
     "creatorVsOpponent": "Creatore vs Avversario",
-    "waitingOpponent": "In attesa dell'avversario"
+    "waitingOpponent": "In attesa dell'avversario",
+    "practiceModeSub": "Prova la modalità pratica per giudicare le foto demo e guadagnare SKR demo."
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "Cronologia",
     "withdraw": "Preleva",
-    "withdrawBeta": "Il prelievo è attualmente in beta.",
+    "withdrawBeta": "Prelievo non disponibile. I SKR sono valuta solo in-app, non convertibili in contanti o criptovalute.",
+    "skrInAppOnly": "I SKR sono valuta solo in-app, non convertibili in contanti o criptovalute.",
     "record": "Statistiche",
     "totalBattles": "Battaglie totali",
     "wins": "Vittorie",
@@ -237,6 +239,11 @@
     "getStarted": "Inizia",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "accept": "I understand"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "Pannello admin · Monolith Hackathon (Devnet)",
@@ -265,6 +272,27 @@
     "alertAirdropAmountInvalid": "Inserisci una quantità SKR valida (intero)",
     "alertAirdropSuccess": "Airdrop completato",
     "alertAirdropSuccessMessage": "Inviati {{amount}} SKR. Tx: {{tx}}...",
-    "alertAirdropFailed": "Airdrop fallito"
+    "alertAirdropFailed": "Airdrop fallito",
+    "debugAddBadgeTitle": "Aggiungi badge evoluzione (Debug)",
+    "debugAddBadgeNormal": "Badge normale +1",
+    "debugAddBadgeSilver": "Badge argento +1",
+    "debugAddBadgeGold": "Badge oro +1",
+    "debugResetBadgesTitle": "Reimposta badge",
+    "debugResetBadgesConfirm": "Reimposta"
+  },
+  "badge": {
+    "normal": "Normale",
+    "silver": "Argento",
+    "gold": "Oro",
+    "progress": "Badge evoluzione",
+    "hallOfFame": "Hall of Fame",
+    "hallOfFameDesc": "Mostro UR! Hall of Fame raggiunta!",
+    "eligible": "Pronto ad evolvere!",
+    "notEligibleTotal": "Servono ancora {{count}} badge",
+    "notEligibleSilver": "Servono ancora {{count}} badge Argento+",
+    "notEligibleGold": "Servono ancora {{count}} badge Oro (battaglie MUSEUM)",
+    "streetHint": "Guadagna badge Normali in STREET",
+    "galleryHint": "Guadagna badge Argento in GALLERY",
+    "museumHint": "Guadagna badge Oro in MUSEUM"
   }
 }

@@ -129,7 +129,8 @@
     "goodTaste": "有品位！",
     "skrDemo": "+1 SKR（演示）",
     "creatorVsOpponent": "创建者 vs 对手",
-    "waitingOpponent": "等待对手"
+    "waitingOpponent": "等待对手",
+    "practiceModeSub": "试试练习模式，审查演示照片并赚取演示SKR。"
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "历史",
     "withdraw": "提现",
-    "withdrawBeta": "提现功能目前为测试版。",
+    "withdrawBeta": "无法提现。SKR 仅限应用内使用，不可兑换现金或加密货币。",
+    "skrInAppOnly": "SKR 仅限应用内使用，不可兑换现金或加密货币。",
     "record": "战绩",
     "totalBattles": "总对战数",
     "wins": "胜场",
@@ -238,6 +240,11 @@
     "getStarted": "开始",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "accept": "I understand"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "管理后台 · Monolith Hackathon（Devnet）",
@@ -266,6 +273,27 @@
     "alertAirdropAmountInvalid": "请输入有效的 SKR 数量（整数）",
     "alertAirdropSuccess": "Airdrop 完成",
     "alertAirdropSuccessMessage": "已发送 {{amount}} SKR。Tx: {{tx}}...",
-    "alertAirdropFailed": "Airdrop 失败"
+    "alertAirdropFailed": "Airdrop 失败",
+    "debugAddBadgeTitle": "添加进化徽章（Debug）",
+    "debugAddBadgeNormal": "普通徽章 +1",
+    "debugAddBadgeSilver": "银徽章 +1",
+    "debugAddBadgeGold": "金徽章 +1",
+    "debugResetBadgesTitle": "重置徽章",
+    "debugResetBadgesConfirm": "重置"
+  },
+  "badge": {
+    "normal": "普通",
+    "silver": "银",
+    "gold": "金",
+    "progress": "进化徽章",
+    "hallOfFame": "名人堂",
+    "hallOfFameDesc": "UR怪兽！进入名人堂！",
+    "eligible": "可以进化！",
+    "notEligibleTotal": "还需 {{count}} 枚徽章",
+    "notEligibleSilver": "还需 {{count}} 枚银级以上徽章",
+    "notEligibleGold": "还需 {{count}} 枚金徽章（参加MUSEUM战）",
+    "streetHint": "参加STREET战获得普通徽章",
+    "galleryHint": "参加GALLERY战获得银徽章",
+    "museumHint": "参加MUSEUM战获得金徽章"
   }
 }

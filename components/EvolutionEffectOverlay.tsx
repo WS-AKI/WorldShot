@@ -1,11 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import { AppState, type AppStateStatus, View, StyleSheet } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import Animated, {
   Easing,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { EVOLUTION_VIDEOS } from '@/src/config/monsterRegistry';
@@ -17,52 +18,95 @@ type Props = {
   videoSource?: number;
   clarity?: 'normal' | 'high';
   frameMode?: 'cover' | 'contain';
+  onVideoEnd?: () => void;
 };
 
-export function EvolutionEffectOverlay({ phase, videoSource, clarity = 'normal', frameMode = 'cover' }: Props) {
-  const player = useVideoPlayer(videoSource ?? EVOLUTION_VIDEOS.default, (videoPlayer) => {
+const VIDEO_TIMEOUT_MS = 12000;
+const PLAY_READY_FALLBACK_MS = 500;
+
+export function EvolutionEffectOverlay({ phase, videoSource, clarity = 'normal', frameMode = 'cover', onVideoEnd }: Props) {
+  const source = videoSource ?? EVOLUTION_VIDEOS.default;
+  const player = useVideoPlayer(source, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.muted = true;
-    videoPlayer.play();
   });
-  const videoOpacity = useSharedValue(clarity === 'high' ? 0.94 : 0.82);
-  const darkOverlayOpacity = useSharedValue(clarity === 'high' ? 0.08 : 0.14);
+  const videoOpacity = useSharedValue(clarity === 'high' ? 0.96 : 0.88);
+  const darkOverlayOpacity = useSharedValue(clarity === 'high' ? 0.05 : 0.10);
   const whiteOpacity = useSharedValue(0);
+  const hasNotifiedRef = useRef(false);
+  const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasStartedRef = useRef(false);
+  const onVideoEndRef = useRef(onVideoEnd);
+  onVideoEndRef.current = onVideoEnd;
 
-  useEffect(() => {
-    if (phase === 'concentration') {
-      // Ensure playback resumes when entering evolution sequence.
-      player.play();
+  const doNotify = useCallback(() => {
+    if (hasNotifiedRef.current) return;
+    hasNotifiedRef.current = true;
+    if (timeoutIdRef.current) {
+      clearTimeout(timeoutIdRef.current);
+      timeoutIdRef.current = null;
     }
-  }, [phase, player]);
+    onVideoEndRef.current?.();
+  }, []);
 
+  const startPlayback = useCallback(() => {
+    if (hasStartedRef.current) return;
+    hasStartedRef.current = true;
+    try {
+      player.replay();
+      player.play();
+    } catch { /* noop */ }
+  }, [player]);
+
+  // 再生開始: readyToPlay を待つ＋フォールバック遅延（ネイティブ準備前に play すると再生されないことがある）
+  useEffect(() => {
+    hasNotifiedRef.current = false;
+    hasStartedRef.current = false;
+
+    const sub = player.addListener('statusChange', (payload: { status: string }) => {
+      if (payload.status === 'readyToPlay') startPlayback();
+    });
+    if (player.status === 'readyToPlay') startPlayback();
+    const fallbackId = setTimeout(startPlayback, PLAY_READY_FALLBACK_MS);
+
+    timeoutIdRef.current = setTimeout(() => {
+      doNotify();
+    }, VIDEO_TIMEOUT_MS);
+
+    return () => {
+      sub.remove();
+      clearTimeout(fallbackId);
+      if (timeoutIdRef.current) {
+        clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = null;
+      }
+    };
+  }, [source, player, doNotify, startPlayback]);
+
+  // Primary signal: playToEnd event from expo-video.
+  useEffect(() => {
+    const sub = player.addListener('playToEnd', () => {
+      whiteOpacity.value = withSequence(
+        withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: 280, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+          if (finished) runOnJS(doNotify)();
+        })
+      );
+    });
+    return () => sub.remove();
+  }, [player, doNotify, whiteOpacity]);
+
+  // Resume playback after app returns from background.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
-      if (state === 'active') {
-        // Screen recording can briefly inactivate app; resume immediately.
-        player.play();
+      if (state === 'active' && !hasNotifiedRef.current) {
+        try {
+          if (!player.playing) player.play();
+        } catch { /* noop */ }
       }
     });
     return () => sub.remove();
   }, [player]);
-
-  useEffect(() => {
-    if (phase === 'explosion') {
-      videoOpacity.value = withTiming(clarity === 'high' ? 1 : 0.96, { duration: 180, easing: Easing.out(Easing.cubic) });
-      darkOverlayOpacity.value = withTiming(clarity === 'high' ? 0.04 : 0.1, { duration: 180, easing: Easing.out(Easing.cubic) });
-      whiteOpacity.value = 0;
-      whiteOpacity.value = withDelay(
-        90,
-        withTiming(0.95, { duration: 120, easing: Easing.out(Easing.cubic) }, () => {
-          whiteOpacity.value = withTiming(0, { duration: 280, easing: Easing.inOut(Easing.cubic) });
-        })
-      );
-    } else {
-      videoOpacity.value = withTiming(clarity === 'high' ? 0.96 : 0.84, { duration: 200, easing: Easing.out(Easing.cubic) });
-      darkOverlayOpacity.value = withTiming(clarity === 'high' ? 0.08 : 0.14, { duration: 200, easing: Easing.out(Easing.cubic) });
-      whiteOpacity.value = withTiming(0, { duration: 120 });
-    }
-  }, [clarity, phase]);
 
   const videoAnimatedStyle = useAnimatedStyle(() => ({
     opacity: videoOpacity.value,
@@ -89,7 +133,7 @@ export function EvolutionEffectOverlay({ phase, videoSource, clarity = 'normal',
         />
       </Animated.View>
       <Animated.View style={[styles.darkOverlay, darkAnimatedStyle]} />
-      {phase === 'explosion' && <Animated.View style={[styles.whiteout, whiteAnimatedStyle]} />}
+      <Animated.View style={[styles.whiteout, whiteAnimatedStyle]} pointerEvents="none" />
     </View>
   );
 }

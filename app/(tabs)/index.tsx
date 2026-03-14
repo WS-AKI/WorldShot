@@ -10,6 +10,8 @@ import {
   TouchableOpacity,
   ScrollView,
   Image,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
@@ -27,15 +29,19 @@ import {
   fillBattleWithBot,
   getBattleStatus,
   BOT_OPPONENT_PHOTO_URL,
+  payBonusToWinningJudges,
 } from '../../lib/supabase-battles';
+import { addEvolutionBadge, modeToBadgeType } from '../../lib/supabase-monsters';
 import { getMonthlyTheme } from '../../lib/supabase-themes';
-import { getProfile } from '../../lib/supabase-profiles';
+import { getProfile, incrementProfileSkr } from '../../lib/supabase-profiles';
 import { getMyMonsters, type MonsterRow } from '../../lib/supabase-monsters';
-import { getMonsterImage } from '../../src/utils/monsterAssets';
-import { IS_DEMO_MODE } from '../../src/config/gameConfig';
+import { getMonsterImage, getMonsterImageFromKey } from '../../src/utils/monsterAssets';
+import { parseEvolutionMonsterId } from '../../src/utils/evolutionLogic';
+import { IS_DEMO_MODE, MONSTER_TYPES } from '../../src/config/gameConfig';
 import { useWallet } from '../../contexts/wallet-context';
 import { usePartner } from '../../contexts/partner-context';
 import { useLocale } from '../../contexts/locale-context';
+import { useBgm } from '../../contexts/bgm-context';
 import { PracticeResultModal } from '../../components/PracticeResultModal';
 import { useRouter } from 'expo-router';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -62,9 +68,9 @@ import {
 import { LiveTicker } from '../../components/LiveTicker';
 
 const RATES: Record<string, { sol: number; skr: number; name: string }> = { 
-  STREET:  { sol: 0.01, skr: 500, name: 'STREET SNAP' },
-  GALLERY: { sol: 0.05, skr: 2500, name: 'ART GALLERY' },
-  MUSEUM:  { sol: 0.20, skr: 10000, name: 'GRAND MUSEUM' }
+  STREET:  { sol: 0.01, skr: 50, name: 'STREET SNAP' },
+  GALLERY: { sol: 0.05, skr: 100, name: 'ART GALLERY' },
+  MUSEUM:  { sol: 0.20, skr: 150, name: 'GRAND MUSEUM' }
 };
 
 // Player stats type
@@ -73,8 +79,8 @@ type PlayerStats = {
   judge: { correct: number; total: number; rate: number; rank: string };
 };
 
-// Monster types for partner display
-type MonsterType = 'FIRE' | 'WATER' | 'FOREST' | 'EGG' | 'SHADOW' | 'LIGHT';
+// Monster types for partner display（属性バッジ・報酬用。monster_key から導出する場合は EARTH/DARK/THUNDER も使用）
+type MonsterType = 'FIRE' | 'WATER' | 'EARTH' | 'FOREST' | 'EGG' | 'SHADOW' | 'LIGHT' | 'DARK' | 'THUNDER';
 type MonsterMood = 'HAPPY' | 'NORMAL' | 'HUNGRY' | 'SLEEPY';
 
 type Monster = {
@@ -87,20 +93,28 @@ type Monster = {
   currentExp: number;
   nextLevelExp: number;
   status?: 'EGG' | 'BABY' | 'HATCHED' | 'ADULT';
+  /** DB の monster_key（n_fire_01 等）。画像・表示名・属性はこれを優先して一貫させる */
+  monster_key?: string | null;
 };
 
-// Color by monster type
+// Color by monster type（属性バッジ表示用）
 const getMonsterTypeColor = (type: MonsterType) => {
   switch (type) {
     case 'FIRE':
       return '#FF5555';
     case 'WATER':
       return '#5555FF';
+    case 'EARTH':
+      return '#8B4513';
     case 'FOREST':
       return '#55AA55';
     case 'SHADOW':
       return '#A020F0';
     case 'LIGHT':
+      return '#FFD700';
+    case 'DARK':
+      return '#2C2C2C';
+    case 'THUNDER':
       return '#FFD700';
     default:
       return '#999';
@@ -121,7 +135,61 @@ function mapMonsterRowToMonster(row: MonsterRow): Monster {
     currentExp: row.current_exp ?? 0,
     nextLevelExp: row.next_level_exp ?? 100,
     status: row.status ?? 'EGG',
+    monster_key: (row as { monster_key?: string | null }).monster_key ?? null,
   };
+}
+
+/** パートナー表示用：monster_key を優先して画像ソースを返す（進化後も正しい画像になる） */
+function getPartnerImageSource(partner: Monster): import('react-native').ImageSourcePropType {
+  const stage = (partner.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT';
+  if (stage === 'BABY' || stage === 'HATCHED' || stage === 'ADULT') {
+    if (partner.monster_key?.trim()) {
+      const parsed = parseEvolutionMonsterId(partner.monster_key);
+      const keyStage = parsed?.stage === 'n' ? 'baby' : 'adult';
+      return getMonsterImageFromKey(partner.monster_key, keyStage);
+    }
+  }
+  if (stage === 'EGG') {
+    return getMonsterImage({
+      stage: 'EGG',
+      type: partner.type,
+      rarity: partner.type === 'LIGHT' ? 'LEGENDARY' : 'COMMON',
+    });
+  }
+  return getMonsterImage({
+    stage,
+    type: partner.type,
+    rarity: partner.status === 'EGG' && partner.type === 'LIGHT' ? 'LEGENDARY' : 'COMMON',
+  });
+}
+
+/** パートナー表示用：monster_key から属性を導出（fire/dark 等の整合性を保つ） */
+function getPartnerDisplayType(partner: Monster): MonsterType {
+  if (partner.monster_key?.trim()) {
+    const parsed = parseEvolutionMonsterId(partner.monster_key);
+    if (parsed?.attribute) {
+      const attrUpper = parsed.attribute.toUpperCase();
+      if (attrUpper in MONSTER_TYPES) return attrUpper as MonsterType;
+    }
+  }
+  return partner.type;
+}
+
+/** パートナー表示用：monster_key を優先した表示名（EGG/BABY/ADULT で一貫） */
+function getPartnerDisplayName(partner: Monster): string {
+  const status = partner.status ?? 'EGG';
+  let typeKey: string = (partner.type && partner.type !== 'EGG' ? partner.type : 'FIRE');
+  if (partner.monster_key?.trim()) {
+    const parsed = parseEvolutionMonsterId(partner.monster_key);
+    if (parsed?.attribute) {
+      const attrUpper = parsed.attribute.toUpperCase();
+      if (attrUpper in MONSTER_TYPES) typeKey = attrUpper;
+    }
+  }
+  const info = MONSTER_TYPES[typeKey] ?? { element: 'Unknown', species: 'Beast' };
+  if (status === 'EGG') return 'Mystery Egg';
+  if (status === 'BABY' || status === 'HATCHED') return `${info.element} Hatchling`;
+  return `${info.element} ${info.species}`;
 }
 
 const TIER_KEYS: Record<string, string> = {
@@ -177,9 +245,10 @@ const computeRewardMultiplier = (
 
   let bonus = 0;
 
-  // 属性相性ボーナス（EGG 以外）
-  if (partner.type !== 'EGG') {
-    const elemBonus = ELEMENT_MATCH_BONUS[mode]?.[partner.type];
+  // 属性相性ボーナス（EGG 以外）。表示と一致させるため monster_key 由来の表示用 type を使用
+  const displayType = getPartnerDisplayType(partner);
+  if (displayType !== 'EGG') {
+    const elemBonus = ELEMENT_MATCH_BONUS[mode]?.[displayType as Exclude<MonsterType, 'EGG'>];
     if (elemBonus) {
       bonus += didWin ? elemBonus.winBonus : elemBonus.loseBonus;
     }
@@ -272,6 +341,7 @@ export default function App() {
   const [themeLoadError, setThemeLoadError] = useState(false);
   const [showCameraOverlay, setShowCameraOverlay] = useState(false);
   const [matchmakingPhase, setMatchmakingPhase] = useState<'payment' | 'matching'>('payment');
+  const [botFallbackModalVisible, setBotFallbackModalVisible] = useState(false);
   const resetBattleUiState = useCallback(() => {
     setIsSearching(false);
     setMatchmakingPhase('payment');
@@ -279,13 +349,18 @@ export default function App() {
     setCurrentBattleId(null);
     setOpponentPhotoUrl(null);
     setIsRealMatch(false);
+    setBotFallbackModalVisible(false);
   }, []);
 
   const [opponentPhotoUrl, setOpponentPhotoUrl] = useState<string | null>(null);
   const [isRealMatch, setIsRealMatch] = useState<boolean>(false);
   const finishBattleCalledRef = useRef(false);
+  /** 撮影者への報酬SKRを profiles に永続化したバトルID（二重付与防止） */
+  const prizeCreditedForBattleIdRef = useRef<string | null>(null);
   const pollFailCountRef = useRef(0);
   const POLL_FAIL_THRESHOLD = 5;
+  const bgm = useBgm();
+  const prevResultModalVisibleRef = useRef(false);
 
   useEffect(() => {
     // 他タブ利用中に Home の結果モーダルが被さるのを防ぐ。
@@ -293,6 +368,15 @@ export default function App() {
       setResultModalVisible(false);
     }
   }, [isScreenFocused, resultModalVisible]);
+
+  useEffect(() => {
+    if (resultModalVisible && !prevResultModalVisibleRef.current) {
+      prevResultModalVisibleRef.current = true;
+      if (resultWin) bgm?.playVictoryJingle();
+      else bgm?.playDefeatJingle();
+    }
+    if (!resultModalVisible) prevResultModalVisibleRef.current = false;
+  }, [resultModalVisible, resultWin, bgm]);
 
   /** MWA のエラーメッセージをユーザー向け種別にマッピング */
   const mapWalletErrorKind = (msg: string | undefined): WalletErrorKind => {
@@ -314,6 +398,8 @@ export default function App() {
   // リアルバトル: DB のジャッジ投票をポーリングして表示（Judge タブの投票と連動）
   // 練習モード: デモ用にクライアント側でスコアをシミュレーション
   const POLL_INTERVAL_MS = 1600;
+  const FIRST_TO_VOTES = IS_DEMO_MODE ? 1 : 15;
+  const BATTLE_TIMEOUT_MS = IS_DEMO_MODE ? 5000 : 15000;
   useEffect(() => {
     if (!inMatch) return;
 
@@ -337,6 +423,15 @@ export default function App() {
             const didWin = b.result === 'WIN';
             setResultWin(didWin);
 
+            // バトル参加バッジをパートナーモンスターに付与（勝敗問わず）
+            const partnerId = activeMonsterId ?? partner?.id ?? null;
+            if (partnerId && currentBattleId) {
+              const badgeType = modeToBadgeType(selectedMode ?? 'STREET');
+              addEvolutionBadge(partnerId, badgeType).catch(() => {});
+              const winningSide = didWin ? 'A' : 'B';
+              payBonusToWinningJudges(currentBattleId, winningSide).catch(() => {});
+            }
+
             const baseWin = 900;
             const baseLose = 100;
             const multiplier = computeRewardMultiplier(
@@ -347,6 +442,10 @@ export default function App() {
             const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
 
+            if (!practiceMode && walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+              const ok = await incrementProfileSkr(walletAddress, prize);
+              if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+            }
             if (didWin) {
               setSkrBalance((p: number) => p + prize);
               setMyStats((prev) => ({
@@ -371,7 +470,7 @@ export default function App() {
             setResultModalVisible(true);
             return;
           }
-          if (b.my_votes >= 15 || b.opp_votes >= 15) {
+          if (b.my_votes >= FIRST_TO_VOTES || b.opp_votes >= FIRST_TO_VOTES) {
             const isWin = b.my_votes >= b.opp_votes;
             finishBattleCalledRef.current = true;
             try {
@@ -386,6 +485,16 @@ export default function App() {
             }
             resetBattleUiState();
             setResultWin(isWin);
+
+            // バトル参加バッジをパートナーモンスターに付与（勝敗問わず）
+            const partnerId15 = activeMonsterId ?? partner?.id ?? null;
+            if (partnerId15 && currentBattleId) {
+              const badgeType15 = modeToBadgeType(selectedMode ?? 'STREET');
+              addEvolutionBadge(partnerId15, badgeType15).catch(() => {});
+              const winningSide15 = isWin ? 'A' : 'B';
+              payBonusToWinningJudges(currentBattleId, winningSide15).catch(() => {});
+            }
+
             const baseWin = 900;
             const baseLose = 100;
             const multiplier = computeRewardMultiplier(
@@ -396,6 +505,10 @@ export default function App() {
             const prize = Math.round((isWin ? baseWin : baseLose) * multiplier);
             setResultPrizeSkr(prize);
 
+            if (!practiceMode && walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+              const ok = await incrementProfileSkr(walletAddress, prize);
+              if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+            }
             if (isWin) {
               setSkrBalance((p: number) => p + prize);
               setMyStats((prev) => ({
@@ -444,13 +557,12 @@ export default function App() {
       if (Math.random() > 0.5) setOppVotes((p) => p + 1);
     }, 800);
     return () => clearInterval(interval);
-  }, [inMatch, currentBattleId, practiceMode, toast, t, resetBattleUiState]);
+  }, [inMatch, currentBattleId, practiceMode, walletAddress, toast, t, resetBattleUiState]);
 
-  // リアルバトル用: タイムアウト（約15秒）で強制的に結果を確定
+  // リアルバトル用: タイムアウト（デモ5秒 / 本番15秒）で強制的に結果を確定
   useEffect(() => {
     if (!inMatch || practiceMode || !currentBattleId) return;
 
-    const TIMEOUT_MS = 15000;
     const timeoutId = setTimeout(async () => {
       if (finishBattleCalledRef.current) return;
       try {
@@ -482,6 +594,12 @@ export default function App() {
         resetBattleUiState();
         setResultWin(didWin);
 
+        const partnerIdTimeout = activeMonsterId ?? partner?.id ?? null;
+        if (partnerIdTimeout && currentBattleId) {
+          addEvolutionBadge(partnerIdTimeout, modeToBadgeType(selectedMode ?? 'STREET')).catch(() => {});
+          payBonusToWinningJudges(currentBattleId, didWin ? 'A' : 'B').catch(() => {});
+        }
+
         const baseWin = 900;
         const baseLose = 100;
         const multiplier = computeRewardMultiplier(
@@ -492,6 +610,10 @@ export default function App() {
         const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
         setResultPrizeSkr(prize);
 
+        if (walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+          const ok = await incrementProfileSkr(walletAddress, prize);
+          if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+        }
         if (didWin) {
           setSkrBalance((p: number) => p + prize);
           setMyStats((prev) => ({
@@ -524,10 +646,10 @@ export default function App() {
           resetBattleUiState();
         }
       }
-    }, TIMEOUT_MS);
+    }, BATTLE_TIMEOUT_MS);
 
     return () => clearTimeout(timeoutId);
-  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, toast, t, setSkrBalance, setMyStats, resetBattleUiState]);
+  }, [inMatch, practiceMode, currentBattleId, selectedMode, partner, activeMonsterId, walletAddress, toast, t, setSkrBalance, setMyStats, resetBattleUiState]);
 
   // 練習モードで 15 点に達したら結果表示
   useEffect(() => {
@@ -752,7 +874,10 @@ export default function App() {
 
     if (resolvedOpponentPhotoUrl === null) {
       const botResult = await fillBattleWithBot(battleId);
-      if (botResult.ok) resolvedOpponentPhotoUrl = BOT_OPPONENT_PHOTO_URL;
+      if (botResult.ok) {
+        resolvedOpponentPhotoUrl = BOT_OPPONENT_PHOTO_URL;
+        setBotFallbackModalVisible(true);
+      }
     }
 
     const elapsed = Date.now() - searchStart;
@@ -789,6 +914,7 @@ export default function App() {
     finishBattleCalledRef.current = true;
 
     const isWin = myVotes >= oppVotes;
+    const battleId = currentBattleId;
 
     const baseWin = 900;
     const baseLose = 100;
@@ -797,9 +923,9 @@ export default function App() {
       : 1;
     const prizeSkr = isWin && !practiceMode ? Math.round(baseWin * multiplier) : isWin && practiceMode ? 0 : baseLose;
 
-    if (currentBattleId && !practiceMode) {
+    if (battleId && !practiceMode) {
       await updateBattleResult({
-        battle_id: currentBattleId,
+        battle_id: battleId,
         result: isWin ? 'WIN' : 'LOSE',
         my_votes: myVotes,
         opp_votes: oppVotes,
@@ -808,6 +934,10 @@ export default function App() {
     }
     setInMatch(false);
 
+    if (!practiceMode && walletAddress && prizeSkr > 0 && battleId && prizeCreditedForBattleIdRef.current !== battleId) {
+      const ok = await incrementProfileSkr(walletAddress, prizeSkr);
+      if (ok) prizeCreditedForBattleIdRef.current = battleId;
+    }
     if (isWin && !practiceMode) {
       setSkrBalance((p: number) => p + prizeSkr);
       setMyStats(prev => ({
@@ -848,7 +978,7 @@ export default function App() {
     useCallback(() => {
       if (!currentBattleId || !inMatch) return;
       getBattleStatus(currentBattleId)
-        .then((b) => {
+        .then(async (b) => {
           if (b?.status !== 'completed' || b.result == null) return;
           setMyVotes(b.my_votes);
           setOppVotes(b.opp_votes);
@@ -865,6 +995,10 @@ export default function App() {
           const prize = Math.round((didWin ? baseWin : baseLose) * multiplier);
           setResultPrizeSkr(prize);
           resetBattleUiState();
+          if (walletAddress && prize > 0 && currentBattleId && prizeCreditedForBattleIdRef.current !== currentBattleId) {
+            const ok = await incrementProfileSkr(walletAddress, prize);
+            if (ok) prizeCreditedForBattleIdRef.current = currentBattleId;
+          }
           if (didWin) {
             setSkrBalance((p: number) => p + prize);
             setMyStats((prev) => ({
@@ -890,7 +1024,7 @@ export default function App() {
           finishBattleCalledRef.current = true;
         })
         .catch(() => {});
-  }, [currentBattleId, inMatch, resetBattleUiState])
+  }, [currentBattleId, inMatch, resetBattleUiState, walletAddress])
   );
 
   const renderHome = () => (
@@ -985,21 +1119,17 @@ export default function App() {
         <PressableScale onPress={handlePetMonster} style={styles.partnerCardWrap}>
           <GlassCard style={styles.partnerCard}>
             <View style={styles.partnerHeader}>
-              <View style={[styles.typeBadge, { backgroundColor: getMonsterTypeColor(partner.type) }]}>
-                <Text style={styles.typeText}>{partner.type}</Text>
+              <View style={[styles.typeBadge, { backgroundColor: getMonsterTypeColor(getPartnerDisplayType(partner)) }]}>
+                <Text style={styles.typeText}>{getPartnerDisplayType(partner)}</Text>
               </View>
-              {partner.type !== 'EGG' && (
+              {getPartnerDisplayType(partner) !== 'EGG' && (
                 <Text style={styles.partnerLevel}>Lv.{partner.level}</Text>
               )}
             </View>
             <View style={styles.partnerBody}>
               <View style={styles.partnerImageContainer}>
                 <SafeImage
-                  source={getMonsterImage({
-                    stage: (partner.status ?? 'EGG') as 'EGG' | 'BABY' | 'HATCHED' | 'ADULT',
-                    type: partner.type,
-                    rarity: partner.status === 'EGG' && partner.type === 'LIGHT' ? 'LEGENDARY' : 'COMMON',
-                  })}
+                  source={getPartnerImageSource(partner)}
                   style={styles.partnerImage}
                   resizeMode="cover"
                 />
@@ -1008,8 +1138,8 @@ export default function App() {
                 </View>
               </View>
               <View style={styles.partnerInfo}>
-                <Text style={styles.partnerName}>{partner.name}</Text>
-                {partner.type !== 'EGG' && (
+                <Text style={styles.partnerName}>{getPartnerDisplayName(partner)}</Text>
+                {getPartnerDisplayType(partner) !== 'EGG' && (
                   <View style={styles.expContainer}>
                     <View style={styles.expBarBg}>
                       <View style={[styles.expBarFill, { width: `${(partner.currentExp / partner.nextLevelExp) * 100}%` }]} />
@@ -1143,6 +1273,25 @@ export default function App() {
             practiceMode: t('home.practiceMode'),
           }}
         />
+
+        <Modal
+          transparent
+          animationType="fade"
+          visible={botFallbackModalVisible}
+          onRequestClose={() => setBotFallbackModalVisible(false)}
+        >
+          <View style={styles.botFallbackBackdrop}>
+            <View style={styles.botFallbackModal}>
+              <Text style={styles.botFallbackTitle}>対戦相手が見つかりませんでした</Text>
+              <Text style={styles.botFallbackText}>
+                今回は Bot（B）との対戦で開始します。
+              </Text>
+              <NeonButton onPress={() => setBotFallbackModalVisible(false)}>
+                {t('common.close')}
+              </NeonButton>
+            </View>
+          </View>
+        </Modal>
       </Screen>
     </GestureHandlerRootView>
   );
@@ -1357,5 +1506,34 @@ const styles = StyleSheet.create({
     color: COLORS.textDim,
     fontSize: 12,
     fontStyle: 'italic',
+  },
+  botFallbackBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  botFallbackModal: {
+    width: '100%',
+    maxWidth: 360,
+    padding: Spacing.lg,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.cardBg,
+    gap: Spacing.md,
+  },
+  botFallbackTitle: {
+    color: COLORS.primary,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  botFallbackText: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
   },
 });

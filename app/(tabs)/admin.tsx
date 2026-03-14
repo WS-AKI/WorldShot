@@ -10,6 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useSystemSettings } from '@/contexts/system-settings-context';
 import { useWallet } from '@/contexts/wallet-context';
@@ -18,7 +19,7 @@ import { getAdminStats, type AdminStatsRow } from '@/lib/supabase-admin';
 import { getActiveBattlesForAdmin, getMyActiveBattles, debugForceBattleResult, type AdminBattleRow } from '@/lib/supabase-battles';
 import { transferSkrToAddress } from '@/lib/solana-mwa';
 import { GAME_SETTINGS, IS_DEMO_MODE } from '@/src/config/gameConfig';
-import { debugResetAccount, debugForceEvolve, getMyMonsters } from '@/lib/supabase-monsters';
+import { debugResetAccount, debugForceEvolve, getMyMonsters, addEvolutionBadge, resetEvolutionBadges, type BadgeType } from '@/lib/supabase-monsters';
 import { decrementProfileSkr } from '@/lib/supabase-profiles';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
@@ -37,6 +38,7 @@ const COLORS = {
 };
 
 export default function AdminScreen() {
+  const router = useRouter();
   const { t } = useLocale();
   const toast = useToast();
   const { loading: settingsLoading } = useSystemSettings();
@@ -53,6 +55,7 @@ export default function AdminScreen() {
   const [debugEvolveLoading, setDebugEvolveLoading] = useState(false);
   const [myActiveBattleId, setMyActiveBattleId] = useState<string | null>(null);
   const [debugBattleLoading, setDebugBattleLoading] = useState<'win' | 'lose' | null>(null);
+  const [debugBadgeLoading, setDebugBadgeLoading] = useState<BadgeType | 'reset' | null>(null);
 
   const loadStats = useCallback(async () => {
     setStatsLoading(true);
@@ -224,6 +227,58 @@ export default function AdminScreen() {
     }
   };
 
+  const onDebugAddBadge = async (badgeType: BadgeType) => {
+    if (!walletAddress?.trim()) {
+      toast.show('Connect wallet first.', { title: t('admin.alertError') ?? 'Error' });
+      return;
+    }
+    setDebugBadgeLoading(badgeType);
+    try {
+      const list = await getMyMonsters(walletAddress);
+      const partner = list[0];
+      if (!partner) {
+        toast.show('No partner monster. Summon one first.', { title: t('admin.alertError') ?? 'Error' });
+        return;
+      }
+      const ok = await addEvolutionBadge(partner.id, badgeType);
+      if (ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        const current = partner.evolution_badges ?? { normal: 0, silver: 0, gold: 0 };
+        const next = (current[badgeType] ?? 0) + 1;
+        toast.show(`${badgeType.toUpperCase()} badge added! (${badgeType}: ${next})`, { title: 'Debug Badge' });
+      } else {
+        toast.show('Failed to add badge.', { title: t('admin.alertError') ?? 'Error' });
+      }
+    } finally {
+      setDebugBadgeLoading(null);
+    }
+  };
+
+  const onDebugResetBadges = async () => {
+    if (!walletAddress?.trim()) {
+      toast.show('Connect wallet first.', { title: t('admin.alertError') ?? 'Error' });
+      return;
+    }
+    setDebugBadgeLoading('reset');
+    try {
+      const list = await getMyMonsters(walletAddress);
+      const partner = list[0];
+      if (!partner) {
+        toast.show('No partner monster.', { title: t('admin.alertError') ?? 'Error' });
+        return;
+      }
+      const ok = await resetEvolutionBadges(partner.id);
+      if (ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        toast.show('All badges reset to 0.', { title: 'Debug Badge' });
+      } else {
+        toast.show('Failed to reset badges.', { title: t('admin.alertError') ?? 'Error' });
+      }
+    } finally {
+      setDebugBadgeLoading(null);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -330,6 +385,50 @@ export default function AdminScreen() {
           </GlassCard>
         </View>
 
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('admin.debugAddBadgeTitle')}</Text>
+          <GlassCard style={styles.debugCard}>
+            <View style={styles.evolveRow}>
+              <NeonButton
+                style={[styles.debugEvolveCoolBtn, debugBadgeLoading === 'normal' && styles.debugBtnDisabled]}
+                onPress={() => onDebugAddBadge('normal')}
+                disabled={debugBadgeLoading != null}
+              >
+                <Text style={styles.debugEvolveCoolBtnText}>
+                  {debugBadgeLoading === 'normal' ? '...' : '⬜ ' + t('admin.debugAddBadgeNormal')}
+                </Text>
+              </NeonButton>
+              <NeonButton
+                style={[styles.debugEvolveCoolBtn, debugBadgeLoading === 'silver' && styles.debugBtnDisabled]}
+                onPress={() => onDebugAddBadge('silver')}
+                disabled={debugBadgeLoading != null}
+              >
+                <Text style={styles.debugEvolveCoolBtnText}>
+                  {debugBadgeLoading === 'silver' ? '...' : '🥈 ' + t('admin.debugAddBadgeSilver')}
+                </Text>
+              </NeonButton>
+              <NeonButton
+                style={[styles.debugEvolveCoolBtn, debugBadgeLoading === 'gold' && styles.debugBtnDisabled]}
+                onPress={() => onDebugAddBadge('gold')}
+                disabled={debugBadgeLoading != null}
+              >
+                <Text style={styles.debugEvolveCoolBtnText}>
+                  {debugBadgeLoading === 'gold' ? '...' : '🥇 ' + t('admin.debugAddBadgeGold')}
+                </Text>
+              </NeonButton>
+            </View>
+            <NeonButton
+              style={[styles.debugResetBtn, debugBadgeLoading === 'reset' && styles.debugBtnDisabled]}
+              onPress={onDebugResetBadges}
+              disabled={debugBadgeLoading != null}
+            >
+              <Text style={styles.debugResetBtnText}>
+                {debugBadgeLoading === 'reset' ? '...' : '🔄 ' + t('admin.debugResetBadgesTitle')}
+              </Text>
+            </NeonButton>
+          </GlassCard>
+        </View>
+
         {myActiveBattleId != null && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>⚔️ Battle Debug</Text>
@@ -353,6 +452,19 @@ export default function AdminScreen() {
                 </Text>
               </NeonButton>
             </GlassCard>
+          </View>
+        )}
+
+        {__DEV__ && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>演出テスト</Text>
+            <TouchableOpacity
+              style={styles.cutsceneTestBtn}
+              onPress={() => router.push('/cutscene-test')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.cutsceneTestBtnText}>演出テスト画面を開く</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -502,4 +614,13 @@ const styles = StyleSheet.create({
   debugForceLoseBtn: { backgroundColor: 'rgba(100,100,100,0.4)', borderColor: COLORS.secondary, borderWidth: 1, paddingVertical: 14 },
   debugForceLoseBtnText: { color: COLORS.secondary, fontWeight: 'bold', fontSize: 14 },
   debugBtnDisabled: { opacity: 0.6 },
+  cutsceneTestBtn: {
+    backgroundColor: COLORS.cardBg,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  cutsceneTestBtnText: { color: COLORS.primary, fontWeight: 'bold', fontSize: 14 },
 });

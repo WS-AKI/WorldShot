@@ -27,6 +27,7 @@
     "reportFailed": "報告に失敗しました。",
     "networkError": "接続に問題があります。ネットワークを確認して再試行してください。",
     "retry": "もう一度試す",
+    "tapToSkip": "タップでスキップ",
     "offline": "オフラインです。接続を確認してください。",
     "tapToClose": "タップで閉じる"
   },
@@ -124,7 +125,7 @@
     "noBattlesWait": "現在ジャッジできるバトルがありません",
     "noBattlesWaitSub": "しばらくお待ちいただくか、一覧に戻って別のバトルをお試しください",
     "staminaEmpty": "スタミナ切れ",
-    "staminaEmptySub": "スタミナが回復するまでお待ちください",
+    "staminaEmptySub": "10分ごとに1回復します。少し待ってから戻ってきてね！",
     "maintenanceMode": "メンテナンス中",
     "remainingMin": "残り {{count}} 分",
     "vote": "投票する",
@@ -143,7 +144,8 @@
     "goodTaste": "センスが光る！",
     "skrDemo": "+1 SKR（デモ）",
     "creatorVsOpponent": "作成者 vs 相手",
-    "waitingOpponent": "相手待ち"
+    "waitingOpponent": "相手待ち",
+    "practiceModeSub": "練習モードでデモ写真を審査してSKRを獲得しよう"
   },
   "profile": {
     "myProfile": "My Profile",
@@ -156,7 +158,8 @@
     "wallet": "WALLET",
     "history": "履歴",
     "withdraw": "出金",
-    "withdrawBeta": "出金機能はベータ版です。",
+    "withdrawBeta": "出金はできません。SKRはアプリ内通貨であり、現金・暗号資産への換金はできません。",
+    "skrInAppOnly": "SKRはアプリ内通貨です。現金・暗号資産への交換はできません。",
     "demoChargeCta": "Get {{amount}} SKR (Demo Only)",
     "demoChargeTitle": "デモ用チャージ",
     "demoChargeSuccess": "{{amount}} SKR を付与しました。",
@@ -224,6 +227,7 @@
     "winsToGo": "次ランクまであと {{count}} 勝",
     "transactionHistory": "取引履歴",
     "skrHistory": "SKR の獲得・消費履歴",
+    "noTransactionsYet": "取引履歴はまだありません。",
     "language": "言語",
     "languageSub": "アプリの表示言語",
     "developerOptions": "Developer Options",
@@ -263,7 +267,10 @@
     "sendFailedSub": "送信できませんでした。もう一度お試しください。",
     "historyTitle": "メッセージ履歴",
     "historySub": "送信した内容をここでいつでも見返せます。",
-    "noMessages": "まだメッセージはありません。"
+    "noMessages": "まだメッセージはありません。",
+    "legalTitle": "法的情報",
+    "privacyPolicyLink": "プライバシーポリシー",
+    "termsLink": "利用規約"
   },
   "settings": {
     "language": "言語",
@@ -291,6 +298,18 @@
     "next": "次へ",
     "getStarted": "はじめる",
     "connectWallet": "Connect Wallet"
+  },
+  "legal": {
+    "privacyPolicy": "プライバシーポリシー",
+    "termsOfService": "利用規約"
+  },
+  "usageNotice": {
+    "title": "写真の利用と地域の法令について",
+    "body": "国・地域によっては、他人の顔を無断で撮影・公開することが法律で禁じられている場合があります（例：タイ）。投稿する写真は権利を持っているものに限り、他人の顔が写る場合は本人の同意を得るか、風景・料理・物品など人物が識別されない被写体をご利用ください。",
+    "consentPrefix": "続行すると、",
+    "consentAnd": "および",
+    "consentSuffix": "に同意したものとみなされます。",
+    "accept": "理解しました"
   },
   "summon": {
     "connectWalletFirst": "先にウォレットを接続してください。",
@@ -329,6 +348,8 @@
     "chooseElementMessage": "色解析に失敗しました。近い属性を選んでください。",
     "elementFire": "炎",
     "elementWater": "水",
+    "elementEarth": "大地",
+    "elementLight": "光",
     "elementThunder": "雷",
     "elementDark": "闇",
     "autoElementFallback": "解析失敗のため属性を自動選択: {{element}}",
@@ -396,7 +417,29 @@
     "debugResetConfirm": "全削除",
     "debugAddSkrTitle": "SKRを追加",
     "debugAddSkrMessage": "ウォレットに1000 SKRを追加しますか？",
-    "debugAddSkrConfirm": "追加"
+    "debugAddSkrConfirm": "追加",
+    "debugAddBadgeTitle": "進化バッジ追加（デバッグ）",
+    "debugAddBadgeNormal": "ノーマルバッジ +1",
+    "debugAddBadgeSilver": "シルバーバッジ +1",
+    "debugAddBadgeGold": "ゴールドバッジ +1",
+    "debugResetBadgesTitle": "バッジリセット",
+    "debugResetBadgesConfirm": "リセット"
+  },
+  "badge": {
+    "normal": "ノーマル",
+    "silver": "シルバー",
+    "gold": "ゴールド",
+    "progress": "進化バッジ",
+    "hallOfFame": "殿堂入り",
+    "hallOfFameDesc": "URモンスター！殿堂入り達成！",
+    "watchEvolutionVideo": "進化の動画を見る",
+    "eligible": "進化可能！",
+    "notEligibleTotal": "あと {{count}} バッジ必要",
+    "notEligibleSilver": "あと {{count}} 枚 シルバー以上のバッジが必要",
+    "notEligibleGold": "あと {{count}} 枚 ゴールドバッジが必要（MUSEUMバトルで獲得）",
+    "streetHint": "STREET参加でノーマルバッジ獲得",
+    "galleryHint": "GALLERY参加でシルバーバッジ獲得",
+    "museumHint": "MUSEUM参加でゴールドバッジ獲得"
   },
   "victory": {
     "title": "勝利",

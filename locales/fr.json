@@ -129,7 +129,8 @@
     "goodTaste": "Bon goût !",
     "skrDemo": "+1 SKR (Démo)",
     "creatorVsOpponent": "Créateur vs Adversaire",
-    "waitingOpponent": "En attente d'adversaire"
+    "waitingOpponent": "En attente d'adversaire",
+    "practiceModeSub": "Essayez le mode pratique pour juger des photos démo et gagner des SKR démo."
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "Historique",
     "withdraw": "Retrait",
-    "withdrawBeta": "Le retrait est en version bêta.",
+    "withdrawBeta": "Retrait non disponible. Les SKR sont une monnaie in-app uniquement, non échangeables contre des espèces ou crypto.",
+    "skrInAppOnly": "Les SKR sont une monnaie in-app uniquement, non échangeables contre des espèces ou crypto.",
     "record": "Bilan",
     "totalBattles": "Batailles totales",
     "wins": "Victoires",
@@ -238,6 +240,11 @@
     "getStarted": "Commencer",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "accept": "I understand"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "Tableau de bord admin · Monolith Hackathon (Devnet)",
@@ -266,6 +273,27 @@
     "alertAirdropAmountInvalid": "Saisissez une quantité SKR valide (entier)",
     "alertAirdropSuccess": "Airdrop terminé",
     "alertAirdropSuccessMessage": "{{amount}} SKR envoyés. Tx: {{tx}}...",
-    "alertAirdropFailed": "Échec de l'airdrop"
+    "alertAirdropFailed": "Échec de l'airdrop",
+    "debugAddBadgeTitle": "Ajouter badge évolution (Debug)",
+    "debugAddBadgeNormal": "Badge normal +1",
+    "debugAddBadgeSilver": "Badge argent +1",
+    "debugAddBadgeGold": "Badge or +1",
+    "debugResetBadgesTitle": "Réinitialiser badges",
+    "debugResetBadgesConfirm": "Réinitialiser"
+  },
+  "badge": {
+    "normal": "Normal",
+    "silver": "Argent",
+    "gold": "Or",
+    "progress": "Badges d'évolution",
+    "hallOfFame": "Temple de la renommée",
+    "hallOfFameDesc": "Monstre UR! Temple de la renommée atteint!",
+    "eligible": "Prêt à évoluer!",
+    "notEligibleTotal": "{{count}} badge(s) manquant(s)",
+    "notEligibleSilver": "{{count}} badge(s) Argent+ manquant(s)",
+    "notEligibleGold": "{{count}} badge(s) Or manquant(s) (batailles MUSEUM)",
+    "streetHint": "Gagnez des badges Normaux en STREET",
+    "galleryHint": "Gagnez des badges Argent en GALLERY",
+    "museumHint": "Gagnez des badges Or en MUSEUM"
   }
 }

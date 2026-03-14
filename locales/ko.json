@@ -129,7 +129,8 @@
     "goodTaste": "감각 좋아요!",
     "skrDemo": "+1 SKR (데모)",
     "creatorVsOpponent": "창작자 vs 상대",
-    "waitingOpponent": "상대 대기 중"
+    "waitingOpponent": "상대 대기 중",
+    "practiceModeSub": "연습 모드에서 데모 사진을 심사하고 데모 SKR을 획득하세요."
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "내역",
     "withdraw": "출금",
-    "withdrawBeta": "출금 기능은 현재 베타입니다.",
+    "withdrawBeta": "출금할 수 없습니다. SKR은 앱 내 전용 통화이며 현금·암호자산으로 교환할 수 없습니다.",
+    "skrInAppOnly": "SKR은 앱 내 전용 통화이며 현금·암호자산으로 교환할 수 없습니다.",
     "record": "전적",
     "totalBattles": "총 대결 수",
     "wins": "승",
@@ -238,6 +240,11 @@
     "getStarted": "시작하기",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "accept": "I understand"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "관리자 대시보드 · Monolith Hackathon (Devnet)",
@@ -266,6 +273,27 @@
     "alertAirdropAmountInvalid": "유효한 SKR 수량(정수)을 입력하세요",
     "alertAirdropSuccess": "Airdrop 완료",
     "alertAirdropSuccessMessage": "{{amount}} SKR 전송됨. Tx: {{tx}}...",
-    "alertAirdropFailed": "Airdrop 실패"
+    "alertAirdropFailed": "Airdrop 실패",
+    "debugAddBadgeTitle": "진화 배지 추가 (Debug)",
+    "debugAddBadgeNormal": "일반 배지 +1",
+    "debugAddBadgeSilver": "실버 배지 +1",
+    "debugAddBadgeGold": "골드 배지 +1",
+    "debugResetBadgesTitle": "배지 초기화",
+    "debugResetBadgesConfirm": "초기화"
+  },
+  "badge": {
+    "normal": "일반",
+    "silver": "실버",
+    "gold": "골드",
+    "progress": "진화 배지",
+    "hallOfFame": "명예의 전당",
+    "hallOfFameDesc": "UR 몬스터! 명예의 전당 달성!",
+    "eligible": "진화 가능!",
+    "notEligibleTotal": "배지 {{count}}개 더 필요",
+    "notEligibleSilver": "실버+ 배지 {{count}}개 더 필요",
+    "notEligibleGold": "골드 배지 {{count}}개 더 필요 (MUSEUM 배틀)",
+    "streetHint": "STREET 배틀로 일반 배지 획득",
+    "galleryHint": "GALLERY 배틀로 실버 배지 획득",
+    "museumHint": "MUSEUM 배틀로 골드 배지 획득"
   }
 }

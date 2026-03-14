@@ -9,6 +9,7 @@ import {
   Animated,
   FlatList,
   ListRenderItem,
+  ActivityIndicator,
   Alert,
   Dimensions,
   ScrollView,
@@ -34,10 +35,11 @@ import {
 } from '../../lib/supabase-battles';
 import { showLocalNotification } from '../../lib/notifications';
 import type { BattleForVotingRow } from '../../lib/supabase-battles';
-import { getProfile, consumeStamina, incrementProfileSkr, incrementTeamScore, claimDailyBonus } from '../../lib/supabase-profiles';
+import { getProfile, consumeStamina, getRecoveredStamina, incrementProfileSkr, incrementTeamScore, claimDailyBonus } from '../../lib/supabase-profiles';
 import { useWallet } from '../../contexts/wallet-context';
 import { useSystemSettings } from '../../contexts/system-settings-context';
 import { useLocale } from '../../contexts/locale-context';
+import { IS_DEMO_MODE } from '../../src/config/gameConfig';
 import { getMonthlyTheme } from '../../lib/supabase-themes';
 import { ErrorRetryBanner } from '../../components/ErrorRetryBanner';
 import { PressableScale } from '../../components/PressableScale';
@@ -53,7 +55,9 @@ import { SkrEarnedPop } from '../../components/SkrEarnedPop';
 import { COLORS, Spacing, Radius } from '../../constants/design';
 import { useRouter } from 'expo-router';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const JUDGE_PHOTO_WIDTH = SCREEN_WIDTH * 0.82;
+const JUDGE_PHOTO_HEIGHT = Math.min(SCREEN_HEIGHT * 0.22, JUDGE_PHOTO_WIDTH * 0.7);
 
 function shortenAddress(addr: string | null | undefined): string {
   if (!addr || addr.length < 12) return addr ?? '—';
@@ -240,8 +244,11 @@ export default function JudgeScreen() {
 
   useEffect(() => {
     if (!walletAddress?.trim()) return;
-    getProfile(walletAddress).then((p) => {
-      const s = p && typeof (p as { stamina?: number }).stamina === 'number' ? (p as { stamina: number }).stamina : STAMINA_MAX;
+    if (IS_DEMO_MODE) {
+      setStamina(STAMINA_MAX);
+      return;
+    }
+    getRecoveredStamina(walletAddress).then((s) => {
       setStamina(Math.max(0, s));
     });
   }, [walletAddress]);
@@ -264,10 +271,13 @@ export default function JudgeScreen() {
       const now = Date.now();
       if (now - lastProfileFetchRef.current < PROFILE_REFETCH_MIN_MS) return;
       lastProfileFetchRef.current = now;
-      getProfile(walletAddress).then((p) => {
-        const s = p && typeof (p as { stamina?: number }).stamina === 'number' ? (p as { stamina: number }).stamina : STAMINA_MAX;
-        setStamina(Math.max(0, s));
-      });
+      if (IS_DEMO_MODE) {
+        setStamina(STAMINA_MAX);
+      } else {
+        getRecoveredStamina(walletAddress).then((s) => {
+          setStamina(Math.max(0, s));
+        });
+      }
     }, [walletAddress])
   );
 
@@ -387,11 +397,10 @@ export default function JudgeScreen() {
   };
 
   const handleVote = async (choice: 'A' | 'B') => {
-    if (stamina <= 0) return;
+    if (!IS_DEMO_MODE && stamina <= 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
     if (isDemoMode) {
-      setStamina((s) => s - 1);
       showDemoSuccessToast();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setLastJudgeResult('WIN');
@@ -422,8 +431,12 @@ export default function JudgeScreen() {
       return;
     }
 
-    const { ok: staminaOk, remaining } = await consumeStamina(walletAddress);
-    if (staminaOk) setStamina(remaining);
+    if (!IS_DEMO_MODE) {
+      const { ok: staminaOk, remaining } = await consumeStamina(walletAddress);
+      if (staminaOk) setStamina(remaining);
+    } else {
+      setStamina(STAMINA_MAX);
+    }
     await incrementProfileSkr(walletAddress, 1);
     setSkrBalanceInContext((p: number) => p + 1);
     setShowSkrPop(true);
@@ -462,7 +475,7 @@ export default function JudgeScreen() {
     );
   };
 
-  const staminaEmpty = stamina <= 0;
+  const staminaEmpty = !isDemoMode && !IS_DEMO_MODE && stamina <= 0;
   const judgeDisabled = maintenanceBlock || staminaEmpty;
 
   const renderBattleCard: ListRenderItem<BattleForVotingRow> = ({ item }) => {
@@ -571,9 +584,12 @@ export default function JudgeScreen() {
               <EmptyState
                 icon="⚔️"
                 title={t('emptyState.noBattlesYet')}
-                subtitle={t('emptyState.noBattlesYetSub')}
-                actionLabel={t('emptyState.joinFirstBattle')}
-                onAction={() => router.push('/(tabs)')}
+                subtitle={t('judge.practiceModeSub')}
+                actionLabel={t('judge.practiceModeBadge')}
+                onAction={() => {
+                  enterDemoMode();
+                  setVoteModeBattleId('demo');
+                }}
               />
             ) : (
               <FlatList
@@ -587,30 +603,23 @@ export default function JudgeScreen() {
           </>
         ) : (
           <>
-            {pairLoading && (
-              <View style={styles.voteLoadingOverlay}>
-                <Text style={styles.voteLoadingText}>{t('common.loading')}</Text>
-              </View>
-            )}
-            {/* 本番モードでペアが無いときだけオーバーレイ表示。練習モードでは出さず、下にメッセージを出す */}
-            {noPairsAvailable && walletAddress?.trim() && !isDemoMode && (
-              <View style={styles.noPairsOverlay}>
-                <Text style={styles.noPairsTitle}>{t('judge.noBattlesWait')}</Text>
-                <Text style={styles.noPairsSub}>{t('judge.noBattlesWaitSub')}</Text>
-              </View>
-            )}
-            {staminaEmpty && !maintenanceBlock && (
-              <View style={styles.staminaLockOverlay}>
-                <Text style={styles.staminaLockTitle}>{t('judge.staminaEmpty')}</Text>
-                <Text style={styles.staminaLockSub}>{t('judge.staminaEmptySub')}</Text>
-              </View>
-            )}
             <PressableScale
               style={[styles.backToListBtn, { top: Math.max(50, insets.top + 8) }]}
               onPress={() => setVoteModeBattleId(null)}
             >
               <Text style={styles.backToListBtnText}>← {t('judge.backToList')}</Text>
             </PressableScale>
+            {staminaEmpty && !maintenanceBlock && (
+              <View style={styles.staminaBanner}>
+                <Text style={styles.staminaBannerText}>{t('judge.staminaEmpty')} — {t('judge.staminaEmptySub')}</Text>
+              </View>
+            )}
+            {pairLoading && (
+              <View style={styles.pairLoadingBanner}>
+                <ActivityIndicator size="small" color={COLORS.primary} />
+                <Text style={styles.pairLoadingText}>{t('common.loading')}</Text>
+              </View>
+            )}
             <ScrollView
               style={styles.voteScrollView}
               contentContainerStyle={styles.voteScrollContent}
@@ -631,8 +640,8 @@ export default function JudgeScreen() {
                 <ObeliskFrame
                   state={judgeDisabled ? 'idle' : 'active'}
                   imageSource={{ uri: judgePair.a }}
-                  width={SCREEN_WIDTH * 0.7}
-                  height={SCREEN_WIDTH * 0.9}
+                  width={JUDGE_PHOTO_WIDTH}
+                  height={JUDGE_PHOTO_HEIGHT}
                 />
                 <AnimatedReanimated.View
                   pointerEvents="none"
@@ -670,8 +679,8 @@ export default function JudgeScreen() {
                 <ObeliskFrame
                   state={judgeDisabled ? 'idle' : 'active'}
                   imageSource={{ uri: judgePair.b }}
-                  width={SCREEN_WIDTH * 0.7}
-                  height={SCREEN_WIDTH * 0.9}
+                  width={JUDGE_PHOTO_WIDTH}
+                  height={JUDGE_PHOTO_HEIGHT}
                 />
                 <AnimatedReanimated.View
                   pointerEvents="none"
@@ -717,12 +726,6 @@ export default function JudgeScreen() {
                 <Text style={styles.toastReward}>{t('judge.skrDemo')}</Text>
               </Animated.View>
             )}
-            {/* 練習モード時のみ、写真の下に「バトルがありません」を表示（重ならないようフッターとして配置） */}
-            {isDemoMode && noPairsAvailable && (
-              <View style={styles.noPairsFooter}>
-                <Text style={styles.noPairsFooterText}>{t('judge.noBattlesNow')}</Text>
-              </View>
-            )}
             </ScrollView>
           </>
         )}
@@ -744,9 +747,8 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
   },
   judgeTitleRow: {
-    position: 'relative',
     width: '100%',
-    minHeight: 36,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   judgeTitle: {
@@ -754,16 +756,13 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '900',
     letterSpacing: 2,
+    textAlign: 'center',
     textShadowColor: COLORS.primary,
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
   },
   judgeTitleCentered: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
     textAlign: 'center',
-    zIndex: 0,
   },
   judgeSub: { color: COLORS.textDim, fontSize: 13, marginTop: 4, letterSpacing: 0.5 },
   themeInline: {
@@ -918,81 +917,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  staminaLockOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '30%',
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.85)',
-    zIndex: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  staminaLockTitle: {
-    color: COLORS.secondary,
-    fontSize: 28,
-    fontWeight: '900',
-    marginBottom: 8,
-    textShadowColor: COLORS.secondary,
-    textShadowRadius: 10,
-  },
-  staminaLockSub: { color: COLORS.textDim, fontSize: 14 },
-  noPairsOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '25%',
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.85)',
-    zIndex: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  noPairsTitle: {
-    color: COLORS.primary,
-    fontSize: 18,
-    fontWeight: '900',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  noPairsSub: { color: COLORS.textDim, fontSize: 14, textAlign: 'center' },
-  voteLoadingOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '25%',
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    zIndex: 19,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  voteLoadingText: {
-    color: COLORS.primary,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  noPairsFooter: {
-    marginTop: 24,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    alignItems: 'center',
+  staminaBanner: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(255,107,107,0.15)',
     borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,107,107,0.5)',
+    alignItems: 'center',
   },
-  noPairsFooterText: {
-    color: COLORS.textDim,
+  staminaBannerText: {
+    color: COLORS.secondary,
     fontSize: 12,
+    fontWeight: '700',
     textAlign: 'center',
+  },
+  pairLoadingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  pairLoadingText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   voteScrollView: { flex: 1 },
-  voteScrollContent: { paddingBottom: 40, flexGrow: 1 },
-  photoHalf: { flex: 1, minHeight: 200, position: 'relative', justifyContent: 'center', alignItems: 'center' },
+  voteScrollContent: { paddingBottom: 40, flexGrow: 1, alignItems: 'center' },
+  photoHalf: { width: '100%', minHeight: JUDGE_PHOTO_HEIGHT + 16, paddingVertical: 6, position: 'relative', justifyContent: 'center', alignItems: 'center' },
   photoTouchArea: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
   voteFlashOverlay: {
     position: 'absolute',
@@ -1048,12 +1004,12 @@ const styles = StyleSheet.create({
   },
   reportBtnText: { color: COLORS.secondary, fontSize: 11, fontWeight: '600' },
   vsDivider: {
-    height: 40,
+    height: 30,
     backgroundColor: '#000',
     justifyContent: 'center',
     alignItems: 'center',
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderColor: COLORS.border,
   },
   vsDividerText: {

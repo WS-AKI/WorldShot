@@ -65,9 +65,13 @@ const ADMIN_WALLET = new PublicKey(TREASURY_WALLET_ADDRESS);
 export const SKR_MINT = new PublicKey(SKR_MINT_ADDRESS);
 export const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 
+// MWA identity: URI は .env の EXPO_PUBLIC_APP_URI で差し替え可能（dApp Store 本番用）
+const APP_URI =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_APP_URI?.trim()) || 'https://worldshot.app';
+
 export const APP_IDENTITY = {
   name: 'WorldShot',
-  uri: 'https://worldshot.app',
+  uri: APP_URI,
   icon: 'favicon.ico',
 };
 

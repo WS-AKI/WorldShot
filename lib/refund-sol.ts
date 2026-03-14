@@ -144,7 +144,10 @@ export async function refundSOLViaMWA(request: RefundRequest): Promise<RefundRes
     const conn = getConnection();
     const chain = getSolanaNetwork() === 'devnet' ? 'solana:devnet' : 'solana:mainnet-beta';
 
-    const identity = { name: 'WorldShot', uri: 'https://worldshot.app', icon: 'favicon.ico' };
+    const appUri =
+      (typeof process !== 'undefined' && (process.env as NodeJS.ProcessEnv & { EXPO_PUBLIC_APP_URI?: string }).EXPO_PUBLIC_APP_URI?.trim()) ||
+      'https://worldshot.app';
+    const identity = { name: 'WorldShot', uri: appUri, icon: 'favicon.ico' };
 
     const signature = await transactFn(async (wallet: unknown) => {
       const w = wallet as Web3MobileWallet;

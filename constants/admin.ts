@@ -9,6 +9,8 @@ export const ADMIN_ADDRESS =
 
 /**
  * 運営ウォレット: 手数料（チーム作成費・バトル参加費）をプールするプロフィールのアドレス
- * ダミーアドレスでOK。運営のプロフィールが存在しない場合は加算をスキップする。
+ * .env の EXPO_PUBLIC_OPERATOR_WALLET_ADDRESS で本番アドレスに差し替え可能。未設定時はダミー（加算スキップ）。
  */
-export const OPERATOR_WALLET_ADDRESS = 'OperatorWallet_Dummy_SKR_Pool_Address';
+export const OPERATOR_WALLET_ADDRESS =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_OPERATOR_WALLET_ADDRESS?.trim()) ||
+  'OperatorWallet_Dummy_SKR_Pool_Address';

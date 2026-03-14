@@ -129,7 +129,8 @@
     "goodTaste": "รสนิยมดี!",
     "skrDemo": "+1 SKR (เดโม)",
     "creatorVsOpponent": "ผู้สร้าง vs คู่ต่อสู้",
-    "waitingOpponent": "รอคู่ต่อสู้"
+    "waitingOpponent": "รอคู่ต่อสู้",
+    "practiceModeSub": "ลองโหมดฝึกซ้อมเพื่อตัดสินภาพตัวอย่างและรับ SKR ตัวอย่าง"
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "ประวัติ",
     "withdraw": "ถอน",
-    "withdrawBeta": "ฟังก์ชันถอนอยู่ระหว่างทดสอบ",
+    "withdrawBeta": "ไม่สามารถถอนได้ SKR เป็นสกุลเงินในแอปเท่านั้น แลกเป็นเงินสดหรือคริปโตไม่ได้",
+    "skrInAppOnly": "SKR เป็นสกุลเงินในแอปเท่านั้น แลกเป็นเงินสดหรือสินทรัพย์คริปโตไม่ได้",
     "record": "สถิติ",
     "totalBattles": "จำนวนครั้งที่แข่ง",
     "wins": "ชนะ",
@@ -238,6 +240,11 @@
     "getStarted": "เริ่มต้น",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "การใช้ภาพถ่ายและกฎหมายท้องถิ่น",
+    "body": "ในบางประเทศ (เช่น ประเทศไทย) การถ่ายภาพหรือเผยแพร่ใบหน้าของผู้อื่นโดยไม่ได้รับความยินยอมอาจถูกจำกัดโดยกฎหมาย กรุณาใช้เฉพาะภาพที่คุณมีสิทธิ์ใช้ ขอความยินยอมหากมีใบหน้าของผู้อื่นในภาพ หรือเลือกถ่ายวิว อาหาร วัตถุ ที่ไม่ระบุตัวตน",
+    "accept": "เข้าใจแล้ว"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "แดชบอร์ดผู้ดูแล · Monolith Hackathon (Devnet)",
@@ -266,6 +273,27 @@
     "alertAirdropAmountInvalid": "กรุณาใส่จำนวน SKR ที่ถูกต้อง (จำนวนเต็ม)",
     "alertAirdropSuccess": "Airdrop สำเร็จ",
     "alertAirdropSuccessMessage": "ส่ง {{amount}} SKR แล้ว Tx: {{tx}}...",
-    "alertAirdropFailed": "Airdrop ไม่สำเร็จ"
+    "alertAirdropFailed": "Airdrop ไม่สำเร็จ",
+    "debugAddBadgeTitle": "เพิ่มป้ายวิวัฒนาการ (Debug)",
+    "debugAddBadgeNormal": "ป้ายปกติ +1",
+    "debugAddBadgeSilver": "ป้ายเงิน +1",
+    "debugAddBadgeGold": "ป้ายทอง +1",
+    "debugResetBadgesTitle": "รีเซ็ตป้าย",
+    "debugResetBadgesConfirm": "รีเซ็ต"
+  },
+  "badge": {
+    "normal": "ปกติ",
+    "silver": "เงิน",
+    "gold": "ทอง",
+    "progress": "ป้ายวิวัฒนาการ",
+    "hallOfFame": "หอเกียรติยศ",
+    "hallOfFameDesc": "มอนสเตอร์ UR! เข้าหอเกียรติยศแล้ว!",
+    "eligible": "พร้อมวิวัฒนาการ!",
+    "notEligibleTotal": "ต้องการป้ายอีก {{count}} ใบ",
+    "notEligibleSilver": "ต้องการป้ายเงินขึ้นไปอีก {{count}} ใบ",
+    "notEligibleGold": "ต้องการป้ายทองอีก {{count}} ใบ (เล่น MUSEUM)",
+    "streetHint": "รับป้ายปกติจากแบทเทิล STREET",
+    "galleryHint": "รับป้ายเงินจากแบทเทิล GALLERY",
+    "museumHint": "รับป้ายทองจากแบทเทิล MUSEUM"
   }
 }

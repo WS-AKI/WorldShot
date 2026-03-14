@@ -1,0 +1,61 @@
+# Solana dApp Store Publishing CLI 用設定（雛形）
+# 提出前に << >> を実値に置き換え、address は CLI が自動設定するため削除しないこと
+# 参照: https://docs.solanamobile.com/dapp-store/publishing-cli/prepare
+
+publisher:
+  name: << Your Publisher Name >>
+  address: << populated by CLI >>
+  website: https://worldshot.app
+  email: << your-support@example.com >>
+  support_email: << your-support@example.com >>
+  media:
+    - purpose: icon
+      uri: ./media/icon.png
+
+app:
+  name: WorldShot
+  address: << populated by CLI >>
+  android_package: app.worldshot
+  urls:
+    license_url: https://github.com/WS-AKI/WorldShot
+    copyright_url: https://github.com/WS-AKI/WorldShot
+    privacy_policy_url: https://example.com/privacy
+    website: https://worldshot.app
+  media:
+    - purpose: icon
+      uri: ./media/icon.png
+
+release:
+  address: << populated by CLI >>
+  media:
+    - purpose: icon
+      uri: ./media/icon.png
+    - purpose: banner
+      uri: ./media/banner.png
+    - purpose: screenshot
+      uri: ./media/screenshot_1.png
+    - purpose: screenshot
+      uri: ./media/screenshot_2.png
+    - purpose: screenshot
+      uri: ./media/screenshot_3.png
+    - purpose: screenshot
+      uri: ./media/screenshot_4.png
+  files:
+    - purpose: install
+      uri: ./files/app-release.apk
+  catalog:
+    en-US:
+      name: WorldShot
+      short_description: Photo battle & judge on Solana. Connect wallet, earn Seeker Coin (SKR). Built for Saga/Seeker.
+      long_description: |
+        WorldShot is a Solana Mobile dApp where you enter photo battles with SOL or Seeker Coin (SKR),
+        and community judges vote to decide the winner. Hybrid on-chain payments and off-chain voting
+        keep gas friction low. Summon and evolve monsters, vote to earn SKR, and climb the ranks.
+      new_in_version: Initial release for Solana dApp Store.
+      saga_features: MWA wallet connection; Devnet SKR; photo battle entry; judge voting; summon/evolution.
+
+solana_mobile_dapp_publisher_portal:
+  testing_instructions: |
+    Demo mode: Open app -> tap Start Practice (no wallet). Real flow: Connect Phantom on Devnet ->
+    My Battle -> choose tier -> select photo -> Pay SOL or SKR -> Judge tab to vote (+1 SKR).
+    Profile shows rank and SKR. Admin tab (admin wallet only): Airdrop SKR to any address.

@@ -129,7 +129,8 @@
     "goodTaste": "ذوقك كويس!",
     "skrDemo": "+1 SKR (تجريبي)",
     "creatorVsOpponent": "المنشئ ضد المنافس",
-    "waitingOpponent": "في انتظار المنافس"
+    "waitingOpponent": "في انتظار المنافس",
+    "practiceModeSub": "جرب وضع التدريب للحكم على الصور التجريبية وكسب SKR تجريبي."
   },
   "profile": {
     "myProfile": "My Profile",
@@ -142,7 +143,8 @@
     "wallet": "WALLET",
     "history": "السجل",
     "withdraw": "سحب",
-    "withdrawBeta": "ميزة السحب حالياً في النسخة التجريبية.",
+    "withdrawBeta": "السحب غير متاح. SKR عملة داخل التطبيق فقط ولا تُستبدل نقداً أو بعملات رقمية.",
+    "skrInAppOnly": "SKR عملة داخل التطبيق فقط ولا تُستبدل نقداً أو بعملات رقمية.",
     "record": "السجل",
     "totalBattles": "إجمالي المعارك",
     "wins": "انتصارات",
@@ -238,6 +240,11 @@
     "getStarted": "ابدأ",
     "connectWallet": "Connect Wallet"
   },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "accept": "I understand"
+  },
   "admin": {
     "title": "Syndicate HQ",
     "subtitle": "لوحة الإدارة · Monolith Hackathon (Devnet)",
@@ -266,6 +273,27 @@
     "alertAirdropAmountInvalid": "أدخل كمية SKR صالحة (عدد صحيح)",
     "alertAirdropSuccess": "تم الإرسال",
     "alertAirdropSuccessMessage": "تم إرسال {{amount}} SKR. Tx: {{tx}}...",
-    "alertAirdropFailed": "فشل الإرسال"
+    "alertAirdropFailed": "فشل الإرسال",
+    "debugAddBadgeTitle": "إضافة شارة تطور (Debug)",
+    "debugAddBadgeNormal": "شارة عادية +1",
+    "debugAddBadgeSilver": "شارة فضية +1",
+    "debugAddBadgeGold": "شارة ذهبية +1",
+    "debugResetBadgesTitle": "إعادة تعيين الشارات",
+    "debugResetBadgesConfirm": "إعادة تعيين"
+  },
+  "badge": {
+    "normal": "عادية",
+    "silver": "فضية",
+    "gold": "ذهبية",
+    "progress": "شارات التطور",
+    "hallOfFame": "قاعة الشهرة",
+    "hallOfFameDesc": "وحش UR! تم الوصول لقاعة الشهرة!",
+    "eligible": "جاهز للتطور!",
+    "notEligibleTotal": "تحتاج {{count}} شارة إضافية",
+    "notEligibleSilver": "تحتاج {{count}} شارة فضية+",
+    "notEligibleGold": "تحتاج {{count}} شارة ذهبية (معارك MUSEUM)",
+    "streetHint": "احصل على شارات عادية في STREET",
+    "galleryHint": "احصل على شارات فضية في GALLERY",
+    "museumHint": "احصل على شارات ذهبية في MUSEUM"
   }
 }

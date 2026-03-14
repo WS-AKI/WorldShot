@@ -24,7 +24,8 @@ const CENTER_MAX = 0.7;
 
 /**
  * Read image from local URI, decode JPEG, and return dominant RGB from center region.
- * Falls back to average of center 1px if decode fails (e.g. PNG).
+ * JPEG only; PNG or decode failure returns (128,128,128). Optional: use expo-image-manipulator
+ * to convert PNG to JPEG first if needed.
  */
 export async function getDominantColorFromUri(uri: string): Promise<RGB> {
   const localUri = uri.startsWith('file://') ? uri : (uri.startsWith('/') ? `file://${uri}` : uri);
@@ -69,13 +70,13 @@ export async function getDominantColorFromUri(uri: string): Promise<RGB> {
 }
 
 /**
- * Map RGB to element for hatch.
- * FIRE: 赤・オレンジ・茶色系 (high R)
- * WATER: 青・水色系 (high B)
- * THUNDER: 黄・黄緑系 (high G + yellow)
- * DARK: 黒・紫・濃いグレー系 (dark or purple)
- * LIGHT: 白・ベージュ・薄いグレー系 (bright, low saturation)
- * 判定できない場合は LIGHT（Normal 扱い）
+ * Map RGB to element for hatch (gambling-law compliant: color-based, deterministic).
+ * FIRE: 赤・オレンジ優勢（茶色は除く）
+ * WATER: 青・水色優勢
+ * LIGHT: 黄色優勢、白・ベージュ・薄いグレー
+ * FOREST: 緑・茶色優勢 → evolutionLogic で EARTH にマップ
+ * DARK: 黒・暗い・紫っぽい
+ * 判定できない場合は LIGHT
  */
 export function rgbToElement(rgb: RGB): HatchElement {
   const { r, g, b } = rgb;
@@ -91,11 +92,21 @@ export function rgbToElement(rgb: RGB): HatchElement {
   if (isDark) return 'DARK';
   if (r > 120 && b > 120 && g < Math.min(r, b) - 20) return 'DARK'; // 紫系
 
-  // LIGHT: 白・ベージュ・薄いグレー
+  // LIGHT: 白・ベージュ・薄いグレー、および黄色（黄→光）
   if (isVeryBright || isLightGray) return 'LIGHT';
   if (r > 200 && g > 200 && b > 200) return 'LIGHT';
+  if (r > 160 && g > 160 && b < 130 && brightness > 150) return 'LIGHT'; // 黄色優勢
 
-  // FIRE: 赤・オレンジ・茶色
+  // 中立（r,g,b が近い）→ LIGHT にして Earth 偏りを防ぐ
+  const range = Math.max(r, g, b) - Math.min(r, g, b);
+  if (range < 35 && brightness >= 100 && brightness <= 200) return 'LIGHT';
+
+  // FOREST: 緑・茶色（条件を厳格化して Earth 偏りを防ぐ）
+  const isBrown = Math.abs(r - g) < 40 && b < Math.min(r, g) - 35 && brightness >= 90 && brightness <= 170;
+  const isGreen = g > r + 45 && g > b + 45 && !(r > 160 && g > 160 && b < 130);
+  if (isBrown || isGreen) return 'FOREST';
+
+  // FIRE: 赤・オレンジ（茶色は上で FOREST）
   if (r > g + 35 && r > b + 35) return 'FIRE';
   if (r > 180 && g > 100 && g < r - 30 && b < 100) return 'FIRE';
 
@@ -103,13 +114,12 @@ export function rgbToElement(rgb: RGB): HatchElement {
   if (b > r + 25 && b > g + 15) return 'WATER';
   if (b > 180 && r < 150 && g < 180) return 'WATER';
 
-  // THUNDER: 黄・黄緑
-  if (g > r - 20 && g > b - 20 && g > 140 && r > 100) return 'THUNDER';
-  if (r > 180 && g > 180 && b < 120) return 'THUNDER';
+  // THUNDER: 黄緑（条件を厳格化）
+  if (g > r + 15 && g > b + 15 && g > 160 && r > 120 && r < 200) return 'THUNDER';
 
-  // Fallback by dominance
-  if (r >= g && r >= b) return 'FIRE';
-  if (b >= r && b >= g) return 'WATER';
-  if (g >= r && g >= b) return 'THUNDER';
+  // Fallback: 成分の優位で決定（同点時は LIGHT）
+  if (r > g && r > b) return 'FIRE';
+  if (b > r && b > g) return 'WATER';
+  if (g > r && g > b) return 'FOREST';
   return 'LIGHT';
 }

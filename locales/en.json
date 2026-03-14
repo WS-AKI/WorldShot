@@ -27,6 +27,7 @@
     "reportFailed": "Report failed.",
     "networkError": "Connection problem. Check network and try again.",
     "retry": "Try Again",
+    "tapToSkip": "Tap to skip",
     "offline": "You're offline. Check your connection.",
     "tapToClose": "Tap to close"
   },
@@ -124,7 +125,7 @@
     "noBattlesWait": "No battles to judge right now",
     "noBattlesWaitSub": "Wait a bit or go back and try another battle",
     "staminaEmpty": "Out of stamina",
-    "staminaEmptySub": "Please wait for stamina to recover",
+    "staminaEmptySub": "Stamina recovers 1 every 10 minutes. Come back soon!",
     "maintenanceMode": "MAINTENANCE MODE ACTIVE",
     "remainingMin": "{{count}} min left",
     "vote": "Cast Vote",
@@ -143,7 +144,8 @@
     "goodTaste": "Great Taste!",
     "skrDemo": "+1 SKR (Demo)",
     "creatorVsOpponent": "Creator vs Opponent",
-    "waitingOpponent": "Waiting for opponent"
+    "waitingOpponent": "Waiting for opponent",
+    "practiceModeSub": "Try practice mode to judge demo photos and earn demo SKR."
   },
   "profile": {
     "myProfile": "My Profile",
@@ -156,7 +158,8 @@
     "wallet": "WALLET",
     "history": "History",
     "withdraw": "Withdraw",
-    "withdrawBeta": "Withdraw feature is currently in Beta.",
+    "withdrawBeta": "Withdraw is not available. SKR is in-app currency only and cannot be exchanged for cash or cryptocurrency.",
+    "skrInAppOnly": "SKR is in-app currency only. It cannot be exchanged for cash or cryptocurrency.",
     "demoChargeCta": "Get {{amount}} SKR (Demo Only)",
     "demoChargeTitle": "Demo Charge",
     "demoChargeSuccess": "Added {{amount}} SKR.",
@@ -224,6 +227,7 @@
     "winsToGo": "{{count}} more wins to next rank",
     "transactionHistory": "Transaction History",
     "skrHistory": "SKR earn/spend history",
+    "noTransactionsYet": "No transactions yet.",
     "language": "Language",
     "languageSub": "App display language",
     "developerOptions": "Developer Options",
@@ -235,7 +239,13 @@
     "networkSwitched": "Network switched",
     "networkSwitchedReconnect": "The connection endpoint has been changed. Please reconnect your wallet.",
     "helpFeedback": "Help & Feedback",
-    "helpFeedbackSub": "Read quick guides and send questions or ideas."
+    "helpFeedbackSub": "Read quick guides and send questions or ideas.",
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service"
+  },
+  "legal": {
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service"
   },
   "helpFeedback": {
     "title": "Help & Feedback",
@@ -262,7 +272,10 @@
     "sendFailedSub": "Could not send message. Please try again.",
     "historyTitle": "Message History",
     "historySub": "You can always review what you sent here.",
-    "noMessages": "No messages yet."
+    "noMessages": "No messages yet.",
+    "legalTitle": "Legal",
+    "privacyPolicyLink": "Privacy Policy",
+    "termsLink": "Terms of Service"
   },
   "settings": {
     "language": "Language",
@@ -290,6 +303,14 @@
     "next": "Next",
     "getStarted": "Get started",
     "connectWallet": "Connect Wallet"
+  },
+  "usageNotice": {
+    "title": "Photo usage & local laws",
+    "body": "In some countries (e.g. Thailand), photographing or publishing others' faces without consent may be restricted by law. Please use only photos you have the right to use, get consent if others' faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).",
+    "consentPrefix": "By continuing, you agree to our",
+    "consentAnd": "and",
+    "consentSuffix": ".",
+    "accept": "I understand"
   },
   "summon": {
     "connectWalletFirst": "Connect wallet first.",
@@ -328,6 +349,8 @@
     "chooseElementMessage": "Color analysis failed. Which essence fits this photo?",
     "elementFire": "Fire",
     "elementWater": "Water",
+    "elementEarth": "Earth",
+    "elementLight": "Light",
     "elementThunder": "Thunder",
     "elementDark": "Dark",
     "autoElementFallback": "Analysis failed. Auto selected: {{element}}",
@@ -418,6 +441,28 @@
     "debugResetConfirm": "Delete All",
     "debugAddSkrTitle": "Add SKR",
     "debugAddSkrMessage": "Add 1000 SKR to your wallet?",
-    "debugAddSkrConfirm": "Add"
+    "debugAddSkrConfirm": "Add",
+    "debugAddBadgeTitle": "Add Evolution Badge (Debug)",
+    "debugAddBadgeNormal": "Normal Badge +1",
+    "debugAddBadgeSilver": "Silver Badge +1",
+    "debugAddBadgeGold": "Gold Badge +1",
+    "debugResetBadgesTitle": "Reset Badges",
+    "debugResetBadgesConfirm": "Reset"
+  },
+  "badge": {
+    "normal": "Normal",
+    "silver": "Silver",
+    "gold": "Gold",
+    "progress": "Evolution Badges",
+    "hallOfFame": "Hall of Fame",
+    "hallOfFameDesc": "UR Monster! Hall of Fame achieved!",
+    "watchEvolutionVideo": "Watch Evolution Video",
+    "eligible": "Ready to Evolve!",
+    "notEligibleTotal": "Need {{count}} more badge(s)",
+    "notEligibleSilver": "Need {{count}} more Silver+ badge(s)",
+    "notEligibleGold": "Need {{count}} more Gold badge(s) (earn in MUSEUM battles)",
+    "streetHint": "Earn Normal badges in STREET battles",
+    "galleryHint": "Earn Silver badges in GALLERY battles",
+    "museumHint": "Earn Gold badges in MUSEUM battles"
   }
 }

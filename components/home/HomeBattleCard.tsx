@@ -44,7 +44,9 @@ export function HomeBattleCard({
     opponentPhotoUrl && opponentPhotoUrl !== myPhotoUri ? opponentPhotoUrl : null;
   const showMatchingState = isMatching && !safeOpponentPhotoUrl;
   const matchBadgeText = showMatchingState ? 'MATCHING' : isRealMatch ? 'LIVE MATCH' : 'vs Bot';
-  const progressWidth = `${Math.min(100, (myVotes / 15) * 100)}%`;
+  const safeMyVotes = Number(myVotes) || 0;
+  const safeOppVotes = Number(oppVotes) || 0;
+  const progressWidth = `${Math.min(100, Math.max(0, (safeMyVotes / 15) * 100))}%`;
   return (
     <GlassCard style={styles.card}>
       <View style={styles.matchHeader}>
@@ -65,19 +67,24 @@ export function HomeBattleCard({
       <View style={styles.scoreBoard}>
         <View style={styles.scoreBox}>
           <ObeliskFrame
-            state={myVotes >= oppVotes ? 'win' : 'active'}
-            imageSource={{ uri: myPhotoUri }}
+            state={safeMyVotes >= safeOppVotes ? 'win' : 'active'}
+            imageSource={myPhotoUri?.trim() ? { uri: myPhotoUri } : undefined}
             width={76}
             height={132}
+            renderPlaceholder={myPhotoUri?.trim() ? undefined : () => (
+              <View style={styles.obeliskPlaceholder}>
+                <Text style={styles.oppPlaceholder}>—</Text>
+              </View>
+            )}
           />
-          <Text style={styles.scoreNum}>{myVotes}</Text>
+          <Text style={styles.scoreNum}>{safeMyVotes}</Text>
           <Text style={styles.scoreLabel}>{labels.you}</Text>
         </View>
         <Text style={styles.vsText}>VS</Text>
         <View style={styles.scoreBox}>
           <ObeliskFrame
-            state={oppVotes > myVotes ? 'win' : 'active'}
-            imageSource={safeOpponentPhotoUrl ? { uri: safeOpponentPhotoUrl } : undefined}
+            state={safeOppVotes > safeMyVotes ? 'win' : 'active'}
+            imageSource={safeOpponentPhotoUrl?.trim() ? { uri: safeOpponentPhotoUrl } : undefined}
             width={76}
             height={132}
             renderPlaceholder={() => (
@@ -91,7 +98,7 @@ export function HomeBattleCard({
               <Text style={styles.matchingPillText}>{labels.matchingOpponent ?? 'MATCHING...'}</Text>
             </View>
           )}
-          <Text style={styles.scoreNum}>{oppVotes}</Text>
+          <Text style={styles.scoreNum}>{safeOppVotes}</Text>
           <Text style={styles.scoreLabel}>{labels.rival}</Text>
         </View>
       </View>

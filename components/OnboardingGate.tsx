@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OnboardingScreen } from '@/components/OnboardingScreen';
 import { CustomSplashScreen } from '@/components/CustomSplashScreen';
+import { UsageNoticeModal } from '@/components/UsageNoticeModal';
 import { useWallet } from '@/contexts/wallet-context';
 
 const HAS_SEEN_ONBOARDING_KEY = '@worldshot_has_seen_onboarding';
@@ -10,6 +11,7 @@ type Props = { children: React.ReactNode };
 
 export function OnboardingGate({ children }: Props) {
   const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null);
+  const [showUsageNotice, setShowUsageNotice] = useState(true);
   const { connectWallet } = useWallet();
 
   useEffect(() => {
@@ -23,6 +25,10 @@ export function OnboardingGate({ children }: Props) {
   const onComplete = async () => {
     await AsyncStorage.setItem(HAS_SEEN_ONBOARDING_KEY, '1');
     setShowOnboarding(false);
+  };
+
+  const onUsageAccept = () => {
+    setShowUsageNotice(false);
   };
 
   const handleConnectWallet = async () => {
@@ -40,5 +46,10 @@ export function OnboardingGate({ children }: Props) {
       />
     );
   }
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <UsageNoticeModal visible={showUsageNotice} onAccept={onUsageAccept} />
+    </>
+  );
 }

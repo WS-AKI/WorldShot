@@ -1,5 +1,7 @@
 # WorldShot
 
+**[🎥 Watch the 3-Minute Demo Video](https://www.youtube.com/watch?v=XEnxSqnYaao)**
+
 写真で勝負するバトルに SOL または Seeker Coin (SKR) でエントリーし、ジャッジの投票で勝敗が決まる **Solana Mobile dApp**（Monolith Hackathon 提出用）。
 
 ---
@@ -10,7 +12,27 @@
 → **[審査用デモ：3分でできる手順](#審査用デモ3分でできる手順monolith-hackathon)** を参照してください。
 
 - **審査員用1枚スクリプト:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)  
-- **プライバシーポリシー:** [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)
+- **プライバシーポリシー:** [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md)  
+- **提出前チェック（フォーム用コピペ・動画チェック・ピッチ一言）:** [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md)
+
+#### デモ動画（Demo Video）
+
+デモ動画には **接続 → エントリー → マッチング → Judge → Profile** の 5 項目が含まれていることを提出前に確認してください。詳細は [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md) を参照。
+
+**動画リンク:** [Watch the 3-Minute Demo Video](https://www.youtube.com/watch?v=XEnxSqnYaao)
+
+| 時刻 | 内容 |
+|------|------|
+| **0:00** | **Problem & Solution** — 既存の Play-to-Earn の「UX の悪さと退屈さ」を、日常の「写真」で解決。 |
+| **0:13** | **Phase 1 (Snap & Battle)** — Solana Mobile Wallet Adapter (MWA) を活用したオンチェーンでのシームレスなバトルエントリー。 |
+| **0:28** | **Phase 2 (Vote to Earn)** — ガス代の摩擦をゼロにするオフチェーン報酬設計（ハイブリッド・アーキテクチャ）による分散型ジャッジ。 |
+| **0:38** | **Phase 3 (Summon & Evolve)** — プレイヤーの行動履歴と写真属性を反映した Generative AI モンスター生成。 |
+| **1:08** | **Ultimate Evolution (The Wow Factor)** — 汎用エフェクトから固有の最高レアリティ（UR）へと至る、圧倒的な品質の動的進化 VFX。 |
+
+#### 遊び方の注意（Usage & local laws）
+
+- **顔の撮影について:** 国・地域によっては、**他人の顔を無断で撮影・公開することが法律で禁じられている場合があります**（例：タイ王国では肖像権・プライバシーに関する法規制に注意が必要です）。バトル用の写真は**自分が撮影した被写体について権利を持っているもの**に限り使用し、**他人の顔が写り込む場合は本人の同意を得る**か、写らないように撮影してください。不確かな場合は風景・料理・物品など、人物の顔が識別されない被写体での参加を推奨します。
+- **Photo usage:** In some countries (e.g. Thailand), photographing or publishing others’ faces without consent may be restricted by law. Use only photos you have the right to use; obtain consent if others’ faces are visible, or prefer subjects where faces are not identifiable (e.g. scenery, food, objects).
 
 ---
 
@@ -43,6 +65,10 @@ You can start developing by editing the files inside the **app** directory. This
 
 **WorldShot** は、写真で勝負するバトルに SOL または Seeker Coin (SKR) でエントリーし、ジャッジの投票で勝敗が決まる Solana Mobile dApp です。Devnet 専用で、審査員には Admin 画面から任意アドレスへ仮想 SKR を Airdrop できます。
 
+**ピッチで使える一言（任意）:**  
+「MWA・Devnet・SKR で Solana Mobile 要件を満たしています。」「デモは Bot マッチで安定して再生できます。」  
+→ 全文・コピペ用は [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md) を参照。
+
 ---
 
 ### Devnet・仮想トークンについて
@@ -55,6 +81,37 @@ You can start developing by editing the files inside the **app** directory. This
 **Real battles:** The battle score (my_votes / opp_votes) is **driven by Judge tab votes in real time**. The app polls the database; when judges vote in the Judge tab, that battle’s score updates on the battle screen. First to 15 votes wins.  
 **Practice mode:** Score is simulated locally for demo flow (no DB save).  
 **Demo / Devnet:** When using demo mode (no wallet), virtual SKR is used so you can experience battles and Judge without Devnet SOL/SKR.
+
+---
+
+### Tech Stack & System Architecture
+
+WorldShot is built for **Monolith (Solana Mobile)** with a focus on seamless mobile UX, performance, and a hybrid on-chain/off-chain design that keeps gas and confirmation friction away from high-frequency actions.
+
+| Layer | Technology | Role |
+|-------|------------|------|
+| **Frontend** | React Native (Expo) | Cross-platform mobile UI, file-based routing, dev client for MWA |
+| **Media & VFX** | expo-video, expo-av | Seamless in-app VFX playback (summon, hatch, evolution) |
+| **Backend & DB** | Supabase (PostgreSQL) | Battles, votes, profiles, stamina, matchmaking, off-chain economy |
+| **Web3 / Chain** | Solana Mobile Wallet Adapter (MWA), SPL Token | Secure on-chain entry (SOL/SKR), Devnet-only for hackathon |
+| **Generative AI & VFX** | Vertex AI, Luma AI | High-quality evolution VFX assets; compressed and bundled for instant playback |
+
+#### Frictionless hybrid architecture
+
+- **On-chain (MWA):** Battle entry payments (SOL or SKR) are executed as **secure on-chain transactions** via MWA. Users sign once per entry; UX stays clear and predictable.
+- **Off-chain (Supabase):** Vote-to-Earn rewards and gacha/consumable flows are handled **off-chain** in Supabase. No extra gas or confirmation waits for voting or summon flows.
+- **Result:** Users get a **single sign-in moment** for paid entry, and a **frictionless loop** for judging and collecting rewards—no gas anxiety or approval spam on the critical path.
+
+#### Ultimate mobile performance & VFX optimization
+
+- **Asset pipeline:** Evolution VFX generated with Generative AI (e.g. Luma) is **compressed to ~1–2 MB per clip** and bundled locally. An **asset map** (preload dictionary) is used so all clips are referenced by a single source of truth and stay within Metro bundler constraints.
+- **Zero-delay playback:** Clips are resolved from the map at runtime with no network or lazy-load delay. Playback is gated on `readyToPlay` (with a short fallback) to avoid “no play” on slow devices.
+- **Flicker-free transitions:** VFX layers use **flash-out and background color matching** so the handoff from video to the next screen (e.g. monster reveal) is **seamless and flicker-free**, at a level suitable for production mobile UX.
+
+#### Robust economy & state management
+
+- **Double-grant protection:** Reward (SKR) grants in the frontend are guarded by **strict lock control** (e.g. `useRef`-based guards) so that re-renders and tab switches cannot trigger **duplicate reward application**. Off-chain economy remains **consistent and auditable** from the user’s perspective.
+- **Stamina and daily caps:** Judge and reward flows respect server-side or client-side stamina and daily limits so that high-frequency actions stay within the intended economy design.
 
 ---
 
@@ -125,8 +182,30 @@ Admin タブを表示するには、**Admin として使う Devnet ウォレッ�
 WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** を使用します。**Expo Go では動きません**。Saga/Seeker 実機で Phantom 等と連携するには **Development Build** が必要です。
 
 1. **USB で Seeker を接続して実機でビルド・起動する場合**  
-   - `adb devices` で端末が認識されているか確認  
-   - `npm run android:device`（または `npx expo run:android --device`）で実機にビルド・インストールして起動  
+   - **端末の USB デバッグを有効にする**（設定 → 開発者向けオプション → USB デバッグ）  
+   - `adb devices` で端末が認識されているか確認（例: `SM02G4061953471	device`）  
+   - **ターミナルで対話的に**次のいずれかを実行（端末選択のプロンプトが出たら接続中の実機を選ぶ）:
+     - `npm run android:device`
+     - `npx expo run:android --device`
+   - 端末を1台だけ接続している場合は、シリアルを指定して非対話で実行することもできる:
+     - `ANDROID_SERIAL=<adb devices で表示されたID> npx expo run:android`
+   - 初回ビルドは 10〜20 分かかることがあります。2回目以降はキャッシュで短くなります。  
+   - **アプリが起動しない・白画面・「応答なし」になる場合**（重要）  
+     Development Build は **Metro（開発サーバー）に接続しないとアプリが動きません**。次の順で実行してください。  
+     1. **ターミナル1**: Metro を起動  
+        ```bash
+        cd /Users/jirapornkahaloon/WorldShot
+        npm run start:dev-client
+        ```
+        （または `npx expo start --dev-client --port 8081`）  
+     2. **ターミナル2**: USB で接続した実機から Metro に届くようにポート転送  
+        ```bash
+        adb reverse tcp:8081 tcp:8081
+        ```
+     3. **実機で WorldShot アプリを開く**  
+     4. ログはターミナル1（Metro）に表示されます。  
+     - シーカーと Mac が同じ Wi‑Fi の場合は、Metro が表示する `exp://192.168.x.x:8081` を実機の Expo Dev Client で入力して接続することもできます。USB だけなら `adb reverse` が確実です。
+
    - デバッグするときは、別ターミナルで `npx expo start --dev-client` を実行してからアプリを開く（ログは Metro のターミナルに表示される）
 
 2. **EAS で APK だけ作る場合**  
@@ -135,6 +214,17 @@ WorldShot は **Solana Mobile Stack (SMS)** の **Mobile Wallet Adapter (MWA)** 
    - `npx expo start --dev-client` で開発サーバーに接続して起動
 
 `eas.json` の `development` プロファイルで `developmentClient: true` が設定済みです。Seeker Coin (SKR) のオンチェーン残高を表示するには `lib/solana-mwa.ts` の `SKR_MINT_DEVNET` を実際の SKR トークン Mint アドレスに差し替えてください。
+
+### アプリアイコン（Seeker ホーム画面）をアプリ内ロゴと揃える
+
+Seeker のホーム画面に表示されるアプリアイコンを、アプリ内で使っている **WorldShot ロゴ（同心円マーク）** と同じデザインにしたい場合は、アイコン用画像を差し替えてください。
+
+- **参照:** アプリ内ロゴの見た目は `components/ConcentricCircleLogo.tsx` で定義されています（シアン系の同心円3本＋中央のドット、暗い背景）。
+- **差し替え先:** `app.json` で指定している次のファイルを、同じデザインで書き出した PNG に差し替えます。  
+  - `assets/images/splash-icon.png`（メインアイコン・スプラッシュ）  
+  - `assets/images/android-icon-background.png`（Android アダプティブアイコン用背景）  
+  - `assets/images/android-icon-monochrome.png`（単色版、任意）
+- **手順の詳細:** [docs/APP_ICON.md](docs/APP_ICON.md) に、ロゴの仕様と書き出しサイズ・再ビルド手順をまとめています。
 
 ## 環境変数（APIキー・秘密鍵）
 

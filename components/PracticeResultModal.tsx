@@ -226,8 +226,6 @@ export function PracticeResultModal({
     };
   }, [visible, result]);
 
-  if (!visible) return null;
-
   const isWin = result === 'win';
   const resultArtwork = isWin
     ? require('@/assets/images/effects/result-victory.png')
@@ -236,7 +234,11 @@ export function PracticeResultModal({
   useEffect(() => {
     setBgSource(resultArtwork);
   }, [resultArtwork]);
-  const displayPrize = isWin && !isReal ? Math.max(prizeSkr, 200) : prizeSkr;
+
+  if (!visible) return null;
+
+  const rawPrize = Number.isFinite(Number(prizeSkr)) ? Number(prizeSkr) : 0;
+  const displayPrize = isWin && !isReal ? Math.max(rawPrize, 200) : rawPrize;
   const showCelebration = isWin && !isReal;
   const prizeSuffix = isReal ? ` ${t('result.skrSuffix')}` : ` ${t('result.skrDemoSuffix')}`;
 

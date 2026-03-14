@@ -13,12 +13,15 @@ export type MonsterStage = 'EGG' | 'BABY' | 'HATCHED' | 'ADULT';
 export type MonsterRarity = 'COMMON' | 'RARE' | 'LEGENDARY';
 export type MonsterTypeKey = 'FIRE' | 'WATER' | 'THUNDER' | 'LIGHT' | 'NATURE' | 'SHADOW' | 'FOREST' | 'EGG';
 
-/** 卵画像は assets から直接参照（REGISTRY には含まれない） */
+/** 召喚画面用卵（egg1）・図鑑リスト用卵（egg2） */
+const EGG_SUMMON = require('@/assets/images/monsters/monsters_final/egg1.png');
+const EGG_LIST = require('@/assets/images/monsters/monsters_final/egg2.png');
+/** 卵画像は assets から直接参照（REGISTRY には含まれない）。ランク別は従来互換で LIST を返す */
 const EGG_ASSETS = {
-  ur: require('@/assets/images/monsters/egg_ur.webp'),
-  sr: require('@/assets/images/monsters/egg_sr.webp'),
-  r: require('@/assets/images/monsters/egg_r.webp'),
-  n: require('@/assets/images/monsters/egg_n.webp'),
+  ur: EGG_LIST,
+  sr: EGG_LIST,
+  r: EGG_LIST,
+  n: EGG_LIST,
 } as const;
 
 const DEFAULT_EGG_URI = 'https://images.unsplash.com/photo-1484069555208-8f8bd8a83494?w=800&q=80';
@@ -53,7 +56,7 @@ export function getMonsterImageByMonsterId(monsterId: string): ImageSourcePropTy
 
 /**
  * モンスターキー（DB の monster_key: n_fire_01 等）とステージから画像を取得する。
- * baby → 対応する n 段階の画像、adult → 対応する r/sr/ur のいずれか（利用可能な最上位）。
+ * baby → n 段階の画像。adult → monster_key の段階（r/sr/ur）に応じた画像を1つだけ返す（n→r→sr→ur で正しく切り替わる）。
  */
 export function getMonsterImageFromKey(
   monsterKey: string,
@@ -72,10 +75,16 @@ export function getMonsterImageFromKey(
     return getPlaceholderSource();
   }
 
-  for (const s of ['ur', 'sr', 'r']) {
-    const adultKey = `${parsed.attribute}_${parsed.speciesId}_${s}`;
-    const asset = REGISTRY[adultKey];
-    if (asset != null && typeof asset === 'number') return asset as ImageSourcePropType;
+  // adult: 現在の段階（r/sr/ur）の画像をそのまま返す（ur を優先して返さない）
+  const stageKey = parsed.stage === 'r' || parsed.stage === 'sr' || parsed.stage === 'ur' ? parsed.stage : 'r';
+  const adultKey = `${parsed.attribute}_${parsed.speciesId}_${stageKey}`;
+  const asset = REGISTRY[adultKey];
+  if (asset != null && typeof asset === 'number') return asset as ImageSourcePropType;
+  // フォールバック: 従来どおり r→sr→ur の順で最初に存在するものを返す
+  for (const s of ['r', 'sr', 'ur']) {
+    const fallbackKey = `${parsed.attribute}_${parsed.speciesId}_${s}`;
+    const fallbackAsset = REGISTRY[fallbackKey];
+    if (fallbackAsset != null && typeof fallbackAsset === 'number') return fallbackAsset as ImageSourcePropType;
   }
   return getMonsterImageByMonsterId(evolutionId);
 }
@@ -111,11 +120,21 @@ export function getDefaultEggUri(): string {
 }
 
 /**
- * 卵のランクから画像を取得する。
+ * 卵のランクから画像を取得する（図鑑リスト用＝egg2）。
  */
 export function getEggImageFromRank(rank: string): ImageSourcePropType {
   const r = (rank ?? 'n').toLowerCase();
   const egg = (EGG_ASSETS as Record<string, number>)[r];
   if (egg != null) return egg as ImageSourcePropType;
   return getPlaceholderSource();
+}
+
+/** 召喚画面のアイコン用（egg1） */
+export function getEggImageForSummon(): ImageSourcePropType {
+  return EGG_SUMMON as ImageSourcePropType;
+}
+
+/** 図鑑リスト用（egg2）。ゲットした卵を一覧で見るときに使用 */
+export function getEggImageForList(): ImageSourcePropType {
+  return EGG_LIST as ImageSourcePropType;
 }

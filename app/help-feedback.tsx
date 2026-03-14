@@ -15,6 +15,8 @@ import {
   type FeedbackCategory,
   type FeedbackMessage,
 } from '@/lib/help-feedback';
+import { PRIVACY_POLICY_URL, TERMS_URL } from '@/constants/legal';
+import { ExternalLink } from '@/components/external-link';
 
 const MAX_CHARS = 300;
 
@@ -79,6 +81,18 @@ export default function HelpFeedbackScreen() {
         <View style={styles.headerCard}>
           <Text style={styles.title}>{t('helpFeedback.title')}</Text>
           <Text style={styles.subtitle}>{t('helpFeedback.subtitle')}</Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('helpFeedback.legalTitle')}</Text>
+          <View style={styles.legalRow}>
+            <ExternalLink href={PRIVACY_POLICY_URL} style={styles.legalLink}>
+              <Text style={styles.legalLinkText}>{t('helpFeedback.privacyPolicyLink')}</Text>
+            </ExternalLink>
+            <ExternalLink href={TERMS_URL} style={styles.legalLink}>
+              <Text style={styles.legalLinkText}>{t('helpFeedback.termsLink')}</Text>
+            </ExternalLink>
+          </View>
         </View>
 
         <View style={styles.section}>
@@ -196,6 +210,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
+  legalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  legalLink: { paddingVertical: 4 },
+  legalLinkText: { color: COLORS.primary, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
   helperText: {
     color: COLORS.textDim,
     fontSize: 12,
